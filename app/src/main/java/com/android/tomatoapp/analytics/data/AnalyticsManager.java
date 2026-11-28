@@ -23,6 +23,8 @@ public class AnalyticsManager {
         public double totalCompletionWeight;
         public double totalYield; // Total kg harvested
         public double totalActualYield; // Total kg/hectare
+        public double totalEstimatedYieldKg;
+        public double totalEstimatedYieldPerHa;
         public int programCount;
 
         public CultivarSummary(String cultivarName) {
@@ -63,6 +65,10 @@ public class AnalyticsManager {
         public double getTotalYield() {
             return totalYield;
         }
+
+        public double getAverageEstimatedYieldPerHa() {
+            return programCount > 0 ? totalEstimatedYieldPerHa / programCount : 0;
+        }
     }
     
     /**
@@ -80,6 +86,8 @@ public class AnalyticsManager {
         public double totalCompletionWeight;
         public double totalYield;
         public double totalActualYield;
+        public double totalEstimatedYieldKg;
+        public double totalEstimatedYieldPerHa;
         
         public SeasonSummary(String season) {
             this.season = season;
@@ -107,6 +115,10 @@ public class AnalyticsManager {
         public double getAverageYield() {
             return programCount > 0 ? totalActualYield / programCount : 0;
         }
+
+        public double getAverageEstimatedYieldPerHa() {
+            return programCount > 0 ? totalEstimatedYieldPerHa / programCount : 0;
+        }
     }
 
     /**
@@ -132,6 +144,8 @@ public class AnalyticsManager {
             s.totalCompletionWeight += e.areaSize;
             s.totalYield += e.totalYield;
             s.totalActualYield += e.actualYield;
+            s.totalEstimatedYieldKg += e.estimatedYieldKg;
+            s.totalEstimatedYieldPerHa += e.estimatedYieldPerHa;
             s.programCount++;
         }
 
@@ -165,6 +179,8 @@ public class AnalyticsManager {
             s.totalCompletionWeight += e.areaSize;
             s.totalYield += e.totalYield;
             s.totalActualYield += e.actualYield;
+            s.totalEstimatedYieldKg += e.estimatedYieldKg;
+            s.totalEstimatedYieldPerHa += e.estimatedYieldPerHa;
         }
         
         return new ArrayList<>(map.values());

@@ -2,6 +2,8 @@ package com.android.tomatoapp.task.ui;
 
 import android.app.DatePickerDialog;
 import android.content.Intent;
+import android.util.Log;
+import android.util.Log;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.Menu;
@@ -28,9 +30,13 @@ import com.google.android.material.checkbox.MaterialCheckBox;
 import com.google.android.material.navigation.NavigationView;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
+import com.google.firebase.database.DatabaseError;
+import com.google.firebase.database.DatabaseError;
 import com.google.firebase.database.DatabaseReference;
 import com.google.firebase.database.FirebaseDatabase;
 import com.google.firebase.database.DataSnapshot;
+import com.google.firebase.database.ValueEventListener;
+import com.google.firebase.database.ValueEventListener;
 
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
@@ -44,6 +50,8 @@ import com.android.tomatoapp.R;
 import com.android.tomatoapp.auth.ui.Login;
 import com.android.tomatoapp.common.utils.CultivarImageHelper;
 import com.android.tomatoapp.core.network.LocalDataManager;
+import com.android.tomatoapp.workprogram.data.WorkProgramEntity;
+import com.android.tomatoapp.workprogram.data.WorkProgramEntity;
 import com.android.tomatoapp.core.ui.BaseBottomNavActivity;
 import com.android.tomatoapp.detection.data.DetectionHistoryManager;
 import com.android.tomatoapp.financial.ui.DailyExpensesActivity;
@@ -59,6 +67,8 @@ import com.android.tomatoapp.common.utils.AppClock;
 import com.android.tomatoapp.workprogram.data.ProgramHistory;
 
 public class DailyTask extends BaseBottomNavActivity {
+
+    private static final boolean UNLOCK_ALL_DATES = true;
 
     private TextView cultivarNameHeader, dateHeader, taskSectionTitle, taskCountText;
     private ImageView cultivarImageHeader;
@@ -89,6 +99,7 @@ public class DailyTask extends BaseBottomNavActivity {
     private boolean dayCompleted;
     private boolean previewMode;
     private TextView missedDayBanner;
+    private TextView phaseNoticeBanner;
     private String dayStatus;
     private volatile Double fetchedPrecip;
     private boolean scanLinked;
@@ -123,6 +134,7 @@ public class DailyTask extends BaseBottomNavActivity {
         btnDailyExpenses = findViewById(R.id.btnDailyExpenses);
         taskRecyclerView = findViewById(R.id.taskRecyclerView);
         missedDayBanner = findViewById(R.id.missedDayBanner);
+        phaseNoticeBanner = findViewById(R.id.phaseNoticeBanner);
 
         // Get intent data
         cultivar = getIntent().getStringExtra("cultivar");
@@ -141,7 +153,7 @@ public class DailyTask extends BaseBottomNavActivity {
         placementDate = getIntent().getStringExtra("placementDate");
         intakeStartPhase = getIntent().getIntExtra("intakeStartPhase", 1);
         int adjustedDayNumber = getIntent().getIntExtra("adjustedDayNumber", 0);
-        previewMode = getIntent().getBooleanExtra("previewMode", false);
+        previewMode = getIntent().getBooleanExtra("previewMode", false) && !UNLOCK_ALL_DATES;
 
         // A new program has no persisted state yet. Existing programs must wait
         // for Firebase state instead of using today's date as their schedule anchor.
@@ -408,10 +420,38 @@ public class DailyTask extends BaseBottomNavActivity {
                     loadPersistedDailyState(currentUser);
                 })
                 .addOnFailureListener(error -> {
-                    Toast.makeText(this, "Could not load saved program state: "
-                            + error.getMessage(), Toast.LENGTH_LONG).show();
-                    loadPersistedDailyState(currentUser);
+                    Log.w("DailyTask", "Program get() failed, using Room", error);
+                    applyRoomProgram(currentUser);
                 });
+    }
+
+    private void applyRoomProgram(FirebaseUser currentUser) {
+        final String id = programId;
+        new Thread(() -> {
+            WorkProgramEntity entity = id == null ? null
+                    : LocalDataManager.getInstance(this).getWorkProgramById(id);
+            runOnUiThread(() -> {
+                if (isFinishing()) return;
+                if (entity != null) {
+                    cultivar = firstNonEmpty(entity.cultivarName, cultivar);
+                    startDate = firstNonEmpty(entity.startingDate, startDate);
+                    seedsConfirmedDate = firstNonEmpty(entity.seedsConfirmedDate, seedsConfirmedDate);
+                    sowingDate = firstNonEmpty(entity.sowingDate, sowingDate);
+                    transplantDate = firstNonEmpty(entity.transplantDate, transplantDate);
+                    stopDate = firstNonEmpty(entity.stopDate, stopDate);
+                    phase3Date = firstNonEmpty(entity.phase3Date, phase3Date);
+                    phase4Date = firstNonEmpty(entity.phase4Date, phase4Date);
+                    phase5Date = firstNonEmpty(entity.phase5Date, phase5Date);
+                    placementDate = firstNonEmpty(entity.placementDate, placementDate);
+                    if (entity.plantCount > 0) programHasPlantCount = true;
+                    if (entity.intakeStartPhase > 0) intakeStartPhase = entity.intakeStartPhase;
+                    discardInvalidTransplantDate();
+                    growthHabit = findGrowthHabit(cultivar);
+                    maturityDays = findMaturityDays(cultivar);
+                }
+                loadPersistedDailyState(currentUser);
+            });
+        }).start();
     }
 
     private String readOptionalString(DataSnapshot snapshot, String key) {
@@ -506,41 +546,41 @@ public class DailyTask extends BaseBottomNavActivity {
             Toast.makeText(this, "Task marked complete (new program).", Toast.LENGTH_SHORT).show();
             finish();
         } else if (taskRef != null) {
+            // Room first. The Firebase write is queued by persistence and must not block the screen.
+            rememberTaskStatus("completed");
             taskRef.child(date).setValue("completed")
-                    .addOnSuccessListener(unused -> {
-                        // Save to local database
-                        FirebaseUser currentUser = FirebaseAuth.getInstance().getCurrentUser();
-                        if (currentUser != null && programId != null && !taskList.isEmpty()) {
-                            // Save first task as representative (all tasks share the same status)
-                            TaskModel firstTask = taskList.get(0);
-                            LocalDataManager.getInstance(DailyTask.this).saveTaskStatus(
-                                    currentUser.getUid(),
-                                    programId,
-                                    date,
-                                    firstTask.taskName,
-                                    firstTask.category,
-                                    firstTask.iconType,
-                                    firstTask.dayNumber,
-                                    firstTask.phase,
-                                    "completed"
-                            );
-                        }
-                        
-                        Toast.makeText(this, "Marked as complete!", Toast.LENGTH_SHORT).show();
-                        saveLateMeta();
+                    .addOnSuccessListener(unused -> Log.d("DailyTask", "Task completed ack " + date))
+                    .addOnFailureListener(error -> Log.e("DailyTask", "Task completed write failed " + date, error));
+            Toast.makeText(this, "Marked as complete!", Toast.LENGTH_SHORT).show();
+            saveLateMeta();
 
-                        Intent resultIntent = new Intent();
-                        resultIntent.putExtra("date", date);
-                        resultIntent.putExtra("programId", programId);
-                        resultIntent.putExtra("programStartDate", startDate);
-                        setResult(RESULT_OK, resultIntent);
+            Intent resultIntent = new Intent();
+            resultIntent.putExtra("date", date);
+            resultIntent.putExtra("programId", programId);
+            resultIntent.putExtra("programStartDate", startDate);
+            setResult(RESULT_OK, resultIntent);
 
-                        finish();
-                    })
-                    .addOnFailureListener(e ->
-                            Toast.makeText(this, "Error: " + e.getMessage(), Toast.LENGTH_SHORT).show()
-                    );
+            syncClockToViewedDate();
+            finish();
         }
+    }
+
+    private void rememberTaskStatus(String status) {
+        FirebaseUser currentUser = FirebaseAuth.getInstance().getCurrentUser();
+        if (currentUser == null || programId == null || date == null || taskList.isEmpty()) return;
+        TaskModel firstTask = taskList.get(0);
+        LocalDataManager.getInstance(this).saveTaskStatus(
+                currentUser.getUid(),
+                programId,
+                date,
+                firstTask.taskName,
+                firstTask.category,
+                firstTask.iconType,
+                firstTask.dayNumber,
+                firstTask.phase,
+                status
+        );
+        Log.d("DailyTask", "Stored task status locally " + date + " " + status);
     }
 
     private void markTasksSkipped() {
@@ -693,42 +733,25 @@ public class DailyTask extends BaseBottomNavActivity {
 
     private void commitSkip(String reason, String note) {
         if (taskRef == null || date == null) return;
+        rememberTaskStatus("skipped");
+        saveSkipMeta(reason, note);
         taskRef.child(date).setValue("skipped")
-                .addOnSuccessListener(unused -> {
-                    FirebaseUser currentUser = FirebaseAuth.getInstance().getCurrentUser();
-                    if (currentUser != null && programId != null && !taskList.isEmpty()) {
-                        TaskModel firstTask = taskList.get(0);
-                        LocalDataManager.getInstance(DailyTask.this).saveTaskStatus(
-                                currentUser.getUid(),
-                                programId,
-                                date,
-                                firstTask.taskName,
-                                firstTask.category,
-                                firstTask.iconType,
-                                firstTask.dayNumber,
-                                firstTask.phase,
-                                "skipped"
-                        );
-                    }
-                    saveSkipMeta(reason, note);
-                    Toast.makeText(this, "Tasks marked as skipped.", Toast.LENGTH_SHORT).show();
-                    if ("Saw signs of disease or pests".equals(reason)) {
-                        new AlertDialog.Builder(this)
-                                .setMessage("Scan a plant now?")
-                                .setPositiveButton("Yes", (dialog, which) -> {
-                                    openMonitoring();
-                                    finish();
-                                })
-                                .setNegativeButton("Later", (dialog, which) -> finish())
-                                .setCancelable(false)
-                                .show();
-                    } else {
+                .addOnSuccessListener(unused -> Log.d("DailyTask", "Task skipped ack " + date))
+                .addOnFailureListener(error -> Log.e("DailyTask", "Task skipped write failed " + date, error));
+        Toast.makeText(this, "Tasks marked as skipped.", Toast.LENGTH_SHORT).show();
+        if ("Saw signs of disease or pests".equals(reason)) {
+            new AlertDialog.Builder(this)
+                    .setMessage("Scan a plant now?")
+                    .setPositiveButton("Yes", (dialog, which) -> {
+                        openMonitoring();
                         finish();
-                    }
-                })
-                .addOnFailureListener(e ->
-                        Toast.makeText(this, "Error: " + e.getMessage(), Toast.LENGTH_SHORT).show()
-                );
+                    })
+                    .setNegativeButton("Later", (dialog, which) -> finish())
+                    .setCancelable(false)
+                    .show();
+        } else {
+            finish();
+        }
     }
 
     private void saveSkipMeta(String reason, String note) {
@@ -833,20 +856,29 @@ public class DailyTask extends BaseBottomNavActivity {
             if ("sowingDate".equals(field)) sowingDate = value;
             if ("transplantDate".equals(field)) transplantDate = value;
             if ("stopDate".equals(field)) stopDate = value;
-            if (taskRef == null || date == null) {
-                finishMilestoneSave();
-                return;
+            if (taskRef != null && date != null) {
+                rememberTaskStatus("completed");
+                taskRef.child(date).setValue("completed")
+                        .addOnSuccessListener(ignored ->
+                                Log.d("DailyTask", "Milestone day ack " + date))
+                        .addOnFailureListener(error ->
+                                Log.e("DailyTask", "Milestone day write failed " + date, error));
             }
-            taskRef.child(date).setValue("completed")
-                    .addOnSuccessListener(ignored -> finishMilestoneSave())
-                    .addOnFailureListener(error -> Toast.makeText(this,
-                            "Milestone saved, but the day could not be unlocked: "
-                                    + error.getMessage(), Toast.LENGTH_LONG).show());
+            finishMilestoneSave();
         }).addOnFailureListener(error -> Toast.makeText(this,
                 "Could not record milestone: " + error.getMessage(), Toast.LENGTH_LONG).show());
     }
 
+    private void syncClockToViewedDate() {
+        if (!UNLOCK_ALL_DATES || date == null) return;
+        try {
+            java.time.LocalDate viewed = java.time.LocalDate.parse(date);
+            if (viewed.isAfter(AppClock.today(this))) AppClock.setToday(this, viewed);
+        } catch (RuntimeException ignored) { }
+    }
+
     private void finishMilestoneSave() {
+        syncClockToViewedDate();
         refreshTaskList();
         Intent result = new Intent();
         result.putExtra("milestoneChanged", true);
@@ -877,7 +909,7 @@ public class DailyTask extends BaseBottomNavActivity {
         try {
             java.time.LocalDate viewed = java.time.LocalDate.parse(date);
             java.time.LocalDate start = java.time.LocalDate.parse(startDate);
-            if (viewed.isBefore(start) || viewed.isAfter(AppClock.today(this))) return false;
+            if (viewed.isBefore(start) || (!UNLOCK_ALL_DATES && viewed.isAfter(AppClock.today(this)))) return false;
             long day = java.time.temporal.ChronoUnit.DAYS.between(start, viewed);
             return day >= 0 && day % 3 == 0;
         } catch (RuntimeException error) {
@@ -899,89 +931,136 @@ public class DailyTask extends BaseBottomNavActivity {
     private void maybeAskPhaseSurvey() {
         if (previewMode) return;
         if (isNewProgram || isFinishing() || isDestroyed()) return;
-        if (programId == null || programId.isEmpty() || transplantDate == null) return;
-        if (date == null) return;
-        // final java.time.LocalDate today = AppClock.today(this);
-        // final java.time.LocalDate transplant;
-        // try {
-        //     if (!today.equals(java.time.LocalDate.parse(date))) return;
-        //     transplant = java.time.LocalDate.parse(transplantDate);
-        // } catch (RuntimeException error) {
-        //     return;
-        // }
-        final java.time.LocalDate realToday = AppClock.today(this);
-        final java.time.LocalDate today;      // the date being viewed
-        final java.time.LocalDate transplant;
+        if (programId == null || programId.isEmpty() || date == null) return;
+        final java.time.LocalDate viewed;
         try {
-            today = java.time.LocalDate.parse(date);
-            transplant = java.time.LocalDate.parse(transplantDate);
+            viewed = java.time.LocalDate.parse(date);
         } catch (RuntimeException error) {
             return;
         }
+        com.android.tomatoapp.task.data.PhaseTimeline timeline = currentTimeline();
+        com.android.tomatoapp.task.data.PhaseTimeline.Question question = timeline.questionDue(viewed);
+        updatePhaseNoticeBanner();
+        if (question == null || isPhaseSurveySnoozed(question)) return;
+        final com.android.tomatoapp.task.data.PhaseTimeline.Question due = question;
+        showSurveyDialog("Field status check",
+                com.android.tomatoapp.task.data.PhaseTimeline.questionText(due),
+                null, false, null, null,
+                ignored -> onPhaseYes(due, viewed),
+                () -> snoozePhaseSurvey(due));
+    }
 
-        final String[] fields = {"phase3Date", "phase4Date", "phase5Date"};
-        final int[] phases = {3, 4, 5};
-        final int[] earliestDays = {25, 50, 77};
-        final int[] estimatedDays = {28, 56, 84};
-        final String[] questions = {
-                "Have plants begun flowering?",
-                "Are flowers present on most plants?",
-                "Are fruits starting to mature?"
-        };
-        final String[] hints = {
-                "Also check that one-time tasks are done.",
-                null,
-                null
-        };
-        final String[] values = {phase3Date, phase4Date, phase5Date};
-        java.util.Map<String, Object> overdue = new java.util.HashMap<>();
-        for (int i = 0; i < fields.length; i++) {
-            if (hasPhaseDate(values[i])) continue;
-            if (i > 0 && !hasPhaseDate(values[i - 1]) && !overdue.containsKey(fields[i - 1])) {
-                break;
-            }
-            java.time.LocalDate estimated = transplant.plusDays(estimatedDays[i]);
-            if (realToday.isAfter(estimated.plusDays(14))) {
-                overdue.put(fields[i], estimated.toString());
-                continue;
-            }
-            if (!overdue.isEmpty()) {
-                savePhaseDate(overdue);
-                return;
-            }
-            java.time.LocalDate earliest = transplant.plusDays(earliestDays[i]);
-            if (!today.isBefore(earliest) && !isPhaseSurveySnoozed(phases[i])) {
-                final String field = fields[i];
-                final int phase = phases[i];
-                showSurveyDialog("Field status check", questions[i], hints[i], false, null, null,
-                        ignored -> {
-                            java.util.Map<String, Object> update = new java.util.HashMap<>();
-                            update.put(field, date);
-                            savePhaseDate(update);
-                        },
-                        () -> snoozePhaseSurvey(phase));
-            }
+    private void updatePhaseNoticeBanner() {
+        if (phaseNoticeBanner == null || date == null) return;
+        java.time.LocalDate viewed = parseDateOrNull(date);
+        if (viewed == null) {
+            phaseNoticeBanner.setVisibility(View.GONE);
             return;
         }
-        if (!overdue.isEmpty()) {
-            savePhaseDate(overdue);
+        java.time.LocalDate transplant = parseDateOrNull(transplantDate);
+        String text = null;
+        if (transplant != null && transplant.equals(viewed.plusDays(1))) {
+            text = "Seedlings are ready. Tomorrow's tasks include transplanting (" + transplant + ").";
+        } else {
+            com.android.tomatoapp.task.data.PhaseTimeline.Question question =
+                    currentTimeline().questionDue(viewed);
+            if (question != null) {
+                text = com.android.tomatoapp.task.data.PhaseTimeline.questionText(question);
+            }
+        }
+        if (text == null) {
+            phaseNoticeBanner.setVisibility(View.GONE);
+            return;
+        }
+        phaseNoticeBanner.setText(text);
+        phaseNoticeBanner.setVisibility(View.VISIBLE);
+    }
+
+    private void onPhaseYes(com.android.tomatoapp.task.data.PhaseTimeline.Question question,
+                            java.time.LocalDate viewed) {
+        if (question == com.android.tomatoapp.task.data.PhaseTimeline.Question.Q1) {
+            java.time.LocalDate next = com.android.tomatoapp.task.data.PhaseTimeline
+                    .confirmedStart(question, viewed);
+            if (!transplantDayAllowed(next)) return;
+            saveMilestone("transplantDate", next.toString());
+            new AlertDialog.Builder(this)
+                    .setMessage("Seedlings are ready. Tomorrow's tasks include transplanting (" + next + ").")
+                    .setPositiveButton("OK", (dialog, which) -> askPlantCount())
+                    .setCancelable(false)
+                    .show();
+            return;
+        }
+        String field = question == com.android.tomatoapp.task.data.PhaseTimeline.Question.Q2
+                ? "phase3Date"
+                : question == com.android.tomatoapp.task.data.PhaseTimeline.Question.Q3
+                ? "phase4Date" : "phase5Date";
+        java.time.LocalDate previous = question == com.android.tomatoapp.task.data.PhaseTimeline.Question.Q2
+                ? parseDateOrNull(transplantDate)
+                : question == com.android.tomatoapp.task.data.PhaseTimeline.Question.Q3
+                ? parseDateOrNull(phase3Date) : parseDateOrNull(phase4Date);
+        if (previous != null && viewed.isBefore(previous)) {
+            Toast.makeText(this, "That date is before the previous phase.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        java.util.Map<String, Object> update = new java.util.HashMap<>();
+        update.put(field, viewed.toString());
+        savePhaseDate(update);
+        if (question == com.android.tomatoapp.task.data.PhaseTimeline.Question.Q4) {
+            askFirstHarvestDate();
         }
     }
 
-    private boolean hasPhaseDate(String value) {
-        return value != null && !value.trim().isEmpty();
+    private boolean transplantDayAllowed(java.time.LocalDate next) {
+        java.time.LocalDate start = parseDateOrNull(startDate);
+        java.time.LocalDate sow = parseDateOrNull(sowingDate);
+        if (start != null && next != null && !next.isAfter(start)) {
+            Toast.makeText(this, "Transplant can only be recorded after the program start.",
+                    Toast.LENGTH_SHORT).show();
+            return false;
+        }
+        if (sow != null && next != null && next.isBefore(sow)) {
+            Toast.makeText(this, "Transplant can only be recorded after the sowing date.",
+                    Toast.LENGTH_SHORT).show();
+            return false;
+        }
+        return next != null;
     }
 
-    private boolean isPhaseSurveySnoozed(int phase) {
+    private void askFirstHarvestDate() {
+        if (previewMode || isFinishing() || isDestroyed()) return;
+        new AlertDialog.Builder(this)
+                .setTitle("You can now start harvesting.")
+                .setMessage("When is the first harvest date?")
+                .setPositiveButton("Choose date", (dialog, which) -> {
+                    java.time.LocalDate initial = parseDateOrNull(date);
+                    if (initial == null) initial = AppClock.today(this);
+                    DatePickerDialog picker = new DatePickerDialog(this, (view, year, month, day) -> {
+                        String harvest = java.time.LocalDate.of(year, month + 1, day).toString();
+                        java.util.Map<String, Object> update = new java.util.HashMap<>();
+                        update.put("harvestDate", harvest);
+                        FirebaseUser currentUser = FirebaseAuth.getInstance().getCurrentUser();
+                        if (currentUser == null || programId == null) return;
+                        LocalDataManager.getInstance(this)
+                                .updateProgramFields(currentUser.getUid(), programId, update);
+                    }, initial.getYear(), initial.getMonthValue() - 1, initial.getDayOfMonth());
+                    picker.show();
+                })
+                .setNegativeButton("Later", null)
+                .show();
+    }
+
+    private boolean isPhaseSurveySnoozed(com.android.tomatoapp.task.data.PhaseTimeline.Question question) {
+        if (date == null || question == null || programId == null) return false;
         String stored = getSharedPreferences("phase_survey", MODE_PRIVATE)
-                .getString(programId + "_p" + phase, null);
+                .getString(programId + "_" + question.name(), null);
         return date.equals(stored);
     }
 
-    private void snoozePhaseSurvey(int phase) {
+    private void snoozePhaseSurvey(com.android.tomatoapp.task.data.PhaseTimeline.Question question) {
+        if (date == null || question == null || programId == null) return;
         getSharedPreferences("phase_survey", MODE_PRIVATE)
                 .edit()
-                .putString(programId + "_p" + phase, AppClock.today(this).toString())
+                .putString(programId + "_" + question.name(), date)
                 .apply();
     }
 
@@ -1075,39 +1154,20 @@ public class DailyTask extends BaseBottomNavActivity {
     }
 
     private void showTransplantLeafDialog() {
-        java.time.LocalDate today;
-        try {
-            today = date != null ? java.time.LocalDate.parse(date) : AppClock.today(this);
-        } catch (RuntimeException e) {
-            today = AppClock.today(this);
-        }
-
-        // Earliest allowed transplant date: the day after the program start, and never
-        // before the sowing date. This keeps Phase 1 (Land Prep) from ending up empty.
-        java.time.LocalDate min = null;
-        try {
-            if (startDate != null) min = java.time.LocalDate.parse(startDate).plusDays(1);
-            if (sowingDate != null) {
-                java.time.LocalDate sow = java.time.LocalDate.parse(sowingDate);
-                if (min == null || sow.isAfter(min)) min = sow;
-            }
-        } catch (RuntimeException ignored) {
-            // Fall back to whatever bound was computed so far.
-        }
-
-        if (min != null && min.isAfter(today)) {
-            Toast.makeText(this, "Transplant can only be recorded after the sowing date.",
-                    Toast.LENGTH_SHORT).show();
+        java.time.LocalDate viewed = parseDateOrNull(date);
+        if (viewed == null) {
+            Toast.makeText(this, "No date selected.", Toast.LENGTH_SHORT).show();
             return;
         }
-
-        showSurveyDialog("Work Program Milestone", "Do seedlings have 3-5 true leaves?",
-                null, true, min, today,
-                chosen -> {
-                    saveMilestone("transplantDate", chosen);
-                    askPlantCount();
-                },
-                null);
+        java.time.LocalDate next = viewed.plusDays(1);
+        if (!transplantDayAllowed(next)) return;
+        com.android.tomatoapp.task.data.PhaseTimeline.Question question =
+                com.android.tomatoapp.task.data.PhaseTimeline.Question.Q1;
+        showSurveyDialog("Work Program Milestone",
+                com.android.tomatoapp.task.data.PhaseTimeline.questionText(question),
+                null, false, null, null,
+                ignored -> onPhaseYes(question, viewed),
+                () -> snoozePhaseSurvey(question));
     }
 
     private void askPlantCount() {
@@ -1171,23 +1231,49 @@ public class DailyTask extends BaseBottomNavActivity {
             return;
         }
 
-        taskRef.child(date).get().addOnSuccessListener(taskSnapshot -> {
-            dayStatus = taskSnapshot.getValue(String.class);
-            dayCompleted = isOnboardingCompletedDate() || "completed".equals(dayStatus);
-            dayNumber = calculateDayNumber(startDate, date);
-            if (dayNumber > 0 && maturityDays > 0) {
-                refreshTaskList();
-            } else {
-                updateTaskCount();
-                updateEmptyTaskState();
+        taskRef.child(date).addListenerForSingleValueEvent(new ValueEventListener() {
+            @Override
+            public void onDataChange(@NonNull DataSnapshot taskSnapshot) {
+                String remote = taskSnapshot.getValue(String.class);
+                if (remote != null && !remote.isEmpty()) {
+                    showDayStatus(remote);
+                } else {
+                    showDayStatusFromRoom(currentUser);
+                }
             }
-            if (!maybeAskAboutSeeds()) {
-                maybeAskPhaseSurvey();
+
+            @Override
+            public void onCancelled(@NonNull DatabaseError error) {
+                Log.w("DailyTask", "Task status listener cancelled", error.toException());
+                showDayStatusFromRoom(currentUser);
             }
-        }).addOnFailureListener(error -> {
-            Toast.makeText(this, "Could not restore saved task state: "
-                    + error.getMessage(), Toast.LENGTH_LONG).show();
         });
+    }
+
+    private void showDayStatusFromRoom(FirebaseUser currentUser) {
+        final String uid = currentUser == null ? null : currentUser.getUid();
+        new Thread(() -> {
+            TaskEntity local = uid == null ? null : findLocalTask(uid);
+            final String status = local == null ? null : local.status;
+            runOnUiThread(() -> {
+                if (!isFinishing()) showDayStatus(status);
+            });
+        }).start();
+    }
+
+    private void showDayStatus(String status) {
+        dayStatus = status;
+        dayCompleted = isOnboardingCompletedDate() || "completed".equals(dayStatus);
+        dayNumber = calculateDayNumber(startDate, date);
+        if (dayNumber > 0 && maturityDays > 0) {
+            refreshTaskList();
+        } else {
+            updateTaskCount();
+            updateEmptyTaskState();
+        }
+        if (!maybeAskAboutSeeds()) {
+            maybeAskPhaseSurvey();
+        }
     }
 
     private boolean isOnboardingCompletedDate() {
@@ -1201,17 +1287,7 @@ public class DailyTask extends BaseBottomNavActivity {
                 return true;
             }
             if (intakeStartPhase <= 1) return false;
-            int phase = TaskSchedule.getPhaseNumber(
-                    java.time.LocalDate.parse(startDate),
-                    com.android.tomatoapp.workprogram.data.ProgramHistory.effectiveTransplantDate(
-                            transplantDate == null ? null : java.time.LocalDate.parse(transplantDate),
-                            placementDate == null ? null : java.time.LocalDate.parse(placementDate),
-                            intakeStartPhase),
-                    stopDate == null ? null : java.time.LocalDate.parse(stopDate),
-                    viewedDate,
-                    phase3Date == null ? null : java.time.LocalDate.parse(phase3Date),
-                    phase4Date == null ? null : java.time.LocalDate.parse(phase4Date),
-                    phase5Date == null ? null : java.time.LocalDate.parse(phase5Date));
+            int phase = phaseNumber(viewedDate);
             return phase > 0 && phase <= intakeStartPhase
                     && (placement == null || viewedDate.isBefore(placement));
         } catch (RuntimeException error) {
@@ -1235,6 +1311,7 @@ public class DailyTask extends BaseBottomNavActivity {
         updateTaskCount();
         updateEmptyTaskState();
         applyIntakeSkipNotice();
+        updatePhaseNoticeBanner();
         loadOverdueTasks();
     }
 
@@ -1279,22 +1356,18 @@ public class DailyTask extends BaseBottomNavActivity {
     private int phaseNumber(java.time.LocalDate day) {
         if (day == null || startDate == null) return 0;
         try {
-            return TaskSchedule.getPhaseNumber(
-                    java.time.LocalDate.parse(startDate),
-                    effectiveTransplant(),
-                    parseDateOrNull(stopDate),
-                    day,
-                    parseDateOrNull(phase3Date),
-                    parseDateOrNull(phase4Date),
-                    parseDateOrNull(phase5Date));
+            return currentTimeline().phaseOf(day);
         } catch (RuntimeException error) {
             return 0;
         }
     }
 
-    private java.time.LocalDate effectiveTransplant() {
-        return ProgramHistory.effectiveTransplantDate(
-                parseDateOrNull(transplantDate), parseDateOrNull(placementDate), intakeStartPhase);
+    private com.android.tomatoapp.task.data.PhaseTimeline currentTimeline() {
+        return new com.android.tomatoapp.task.data.PhaseTimeline(
+                parseDateOrNull(startDate), parseDateOrNull(sowingDate),
+                parseDateOrNull(transplantDate), parseDateOrNull(phase3Date),
+                parseDateOrNull(phase4Date), parseDateOrNull(phase5Date),
+                parseDateOrNull(stopDate));
     }
 
     private void loadOverdueTasks() {
@@ -1372,13 +1445,13 @@ public class DailyTask extends BaseBottomNavActivity {
                 if (task.id != null && !carry.containsKey(task.id)) carry.put(task.id, task);
             }
         }
-        java.time.LocalDate transplant = effectiveTransplant();
+        java.time.LocalDate transplant = parseDateOrNull(transplantDate);
         int todayPhase = phaseNumber(today);
         for (ScheduledTask task : carry.values()) {
             if (task.endDate == null || !today.isAfter(task.endDate)) continue;
             if (windowCompleted(task, statuses, placement)) continue;
-            if (todayPhase <= 0 || todayPhase > task.phase) continue;
-            if (todayPhase != task.phase) continue;
+            // A window cut short by the next phase still shows on that next phase.
+            if (todayPhase <= 0 || (todayPhase != task.phase && todayPhase != task.phase + 1)) continue;
             String detail = "Late";
             if (transplant != null && task.startDate != null) {
                 long from = java.time.temporal.ChronoUnit.DAYS.between(transplant, task.startDate);
@@ -1432,7 +1505,7 @@ public class DailyTask extends BaseBottomNavActivity {
         java.time.LocalDate stop = parseDateOrNull(stopDate);
         double area = getIntent().getDoubleExtra("farmAreaHectares", 1.0);
         return new TomatoWorkProgramScheduler.Input(
-                planting, area, growthHabit, seeds, sowing, effectiveTransplant(), stop, current,
+                planting, area, growthHabit, seeds, sowing, parseDateOrNull(transplantDate), stop, current,
                 TomatoWorkProgramScheduler.DEFAULT_HECTARES_PER_PLOWING_DAY, 0,
                 parseDateOrNull(phase3Date), parseDateOrNull(phase4Date), parseDateOrNull(phase5Date));
     }

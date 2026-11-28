@@ -15,21 +15,26 @@ import com.google.firebase.database.ValueEventListener;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import com.android.tomatoapp.core.database.AppDatabase;
+import com.android.tomatoapp.core.network.LocalDataManager;
+import com.android.tomatoapp.core.sync.OfflineSyncRules;
 import com.android.tomatoapp.financial.data.DailyExpenseMath;
-import com.android.tomatoapp.season.data.SeasonHelper;
 
 /**
  * Repository that keeps WorkProgram data in local Room and Firebase Realtime Database.
  */
 public class WorkProgramRepository {
 
+    private final Context context;
+    private final AppDatabase db;
     private final WorkProgramDao workProgramDao;
     private final DatabaseReference workProgramsRef;
     private final ExecutorService ioExecutor = Executors.newSingleThreadExecutor();
@@ -40,7 +45,8 @@ public class WorkProgramRepository {
     }
 
     public WorkProgramRepository(Context context) {
-        AppDatabase db = AppDatabase.getInstance(context);
+        this.context = context.getApplicationContext();
+        db = AppDatabase.getInstance(this.context);
         workProgramDao = db.workProgramDao();
 
         FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
@@ -113,7 +119,15 @@ public class WorkProgramRepository {
                     }
                     if ((cultivarName == null || cultivarName.isEmpty())
                             && (startingDate == null || startingDate.isEmpty())) {
-                        child.getRef().removeValue();
+                        final String emptyId = id;
+                        final DatabaseReference emptyRef = child.getRef();
+                        ioExecutor.execute(() -> {
+                            WorkProgramEntity local = workProgramDao.getById(emptyId);
+                            // A local row, or an offline cache, must not delete the server node.
+                            if (local == null && LocalDataManager.isOnline(context)) {
+                                emptyRef.removeValue();
+                            }
+                        });
                         continue;
                     }
                     if (cultivarName == null || cultivarName.isEmpty()
@@ -121,108 +135,9 @@ public class WorkProgramRepository {
                         continue;
                     }
 
-                    // Safely parse numeric fields that might be stored as Double, Long, or String in Firebase
-                    double areaSize = 0;
-                    Object areaValue = child.child("areaSize").getValue();
-                    if (areaValue instanceof Double) {
-                        areaSize = (Double) areaValue;
-                    } else if (areaValue instanceof Long) {
-                        areaSize = ((Long) areaValue).doubleValue();
-                    } else if (areaValue instanceof String) {
-                        try {
-                            areaSize = Double.parseDouble((String) areaValue);
-                        } catch (NumberFormatException ignored) { }
-                    } else {
-                        // fallback to legacy landArea
-                        Object legacyAreaValue = child.child("landArea").getValue();
-                        if (legacyAreaValue instanceof Double) {
-                            areaSize = (Double) legacyAreaValue;
-                        } else if (legacyAreaValue instanceof Long) {
-                            areaSize = ((Long) legacyAreaValue).doubleValue();
-                        } else if (legacyAreaValue instanceof String) {
-                            try {
-                                areaSize = Double.parseDouble((String) legacyAreaValue);
-                            } catch (NumberFormatException ignored) { }
-                        }
-                    }
-
-                    double projectedIncome = 0;
-                    Object incomeValue = child.child("projectedIncome").getValue();
-                    if (incomeValue instanceof Double) {
-                        projectedIncome = (Double) incomeValue;
-                    } else if (incomeValue instanceof Long) {
-                        projectedIncome = ((Long) incomeValue).doubleValue();
-                    } else if (incomeValue instanceof String) {
-                        try {
-                            projectedIncome = Double.parseDouble((String) incomeValue);
-                        } catch (NumberFormatException ignored) { }
-                    }
-
-                    double projectedExpenses = 0;
-                    Object expensesValue = child.child("projectedExpenses").getValue();
-                    if (expensesValue instanceof Double) {
-                        projectedExpenses = (Double) expensesValue;
-                    } else if (expensesValue instanceof Long) {
-                        projectedExpenses = ((Long) expensesValue).doubleValue();
-                    } else if (expensesValue instanceof String) {
-                        try {
-                            projectedExpenses = Double.parseDouble((String) expensesValue);
-                        } catch (NumberFormatException ignored) { }
-                    }
-
-                    // Calculate phases JSON if we have cultivar and start date
-                    String phasesJson = null;
-                    if (cultivarName != null && startingDate != null) {
-                        phasesJson = WorkProgramDataHelper.calculatePhasesJson(cultivarName, startingDate);
-                    }
-
-                    // Detection histories will be loaded on-demand in AnalyticsActivity
-                    // For now, we'll leave it null and load it when needed
-                    
-                    // Parse research fields from Firebase
-                    String season = child.child("season").getValue(String.class);
-                    String harvestDate = child.child("harvestDate").getValue(String.class);
-                    
-                    // Auto-detect season if not set
-                    if (season == null && startingDate != null) {
-                        season = SeasonHelper.getSeason(startingDate);
-                    }
-                    int seasonMonth = toInt(child.child("seasonMonth").getValue(),
-                            startingDate != null ? SeasonHelper.getSeasonMonth(startingDate) : 0);
-                    boolean isOffSeason = toBoolean(child.child("isOffSeason").getValue(),
-                            startingDate != null && SeasonHelper.isOffSeason(startingDate));
-                    double actualYield = toDouble(child.child("actualYield").getValue(), 0.0);
-                    double totalYield = toDouble(child.child("totalYield").getValue(), 0.0);
-
-                    WorkProgramEntity entity = new WorkProgramEntity(
-                            id,
-                            userId,
-                            cultivarName,
-                            areaSize,
-                            startingDate,
-                            phasesJson,
-                            null, // detection histories loaded on-demand
-                            projectedIncome,
-                            projectedExpenses,
-                            projectedIncome,
-                            projectedExpenses,
-                            0,
-                            0,
-                            0,
-                            0,
-                            0,
-                            0,
-                            0,
-                            0,
-                            0,
-                            0,
-                            season != null ? season : (startingDate != null ? SeasonHelper.getSeason(startingDate) : "unknown"),
-                            seasonMonth,
-                            isOffSeason,
-                            actualYield,
-                            totalYield,
-                            harvestDate
-                    );
+                    WorkProgramEntity entity = LocalDataManager.getInstance(context)
+                            .parseWorkProgramFromSnapshot(child, id, userId);
+                    if (entity == null) continue;
                     entity.loggedExpenses = DailyExpenseMath.sumAllDates(child.child("dailyExpenses"));
                     if (entity.loggedExpenses <= 0) {
                         entity.loggedExpenses = DailyExpenseMath.asDouble(child.child("loggedExpensesTotal").getValue());
@@ -256,18 +171,10 @@ public class WorkProgramRepository {
                                     entity.missedTasks = stats.missedTasks;
                                     entity.skippedTasks = stats.skippedTasks;
                                     entity.completionRate = stats.completionRate;
-                                    WorkProgramDataHelper.AdjustedProjection projection =
-                                            WorkProgramDataHelper.adjustProjectionsByCompletionRate(
-                                                    entity.projectedIncome,
-                                                    entity.projectedExpenses,
-                                                    stats
-                                            );
-                                    entity.adjustedIncome = projection.adjustedIncome;
-                                    if (entity.loggedExpenses > 0) {
-                                        entity.adjustedExpenses = entity.loggedExpenses;
-                                    } else {
-                                        entity.adjustedExpenses = projection.adjustedExpenses;
-                                    }
+                                    entity.adjustedIncome = entity.projectedIncome;
+                                    entity.adjustedExpenses = entity.loggedExpenses > 0
+                                            ? entity.loggedExpenses
+                                            : entity.projectedExpenses;
                                     double[] phaseRates = WorkProgramDataHelper.getPhaseCompletionRates(stats);
                                     if (phaseRates.length >= 5) {
                                         entity.phase1Completion = phaseRates[0];
@@ -311,10 +218,30 @@ public class WorkProgramRepository {
     private void persistBuffer(LoadCallback callback, List<WorkProgramEntity> buffer) {
         ioExecutor.execute(() -> {
             Map<String, WorkProgramEntity> remoteById = new HashMap<>();
+            Set<String> pendingIds = new HashSet<>();
             if (buffer != null) {
                 for (WorkProgramEntity e : buffer) {
+                    if (e == null) continue;
+                    if (e.id != null && db.syncActionDao().countForEntity(e.id, "work_program") > 0) {
+                        pendingIds.add(e.id);
+                        remoteById.put(e.id, e);
+                        continue;
+                    }
+                    if (e.id != null) {
+                        WorkProgramEntity existing = workProgramDao.getById(e.id);
+                        if (existing != null) {
+                            if (e.actualYield == 0) e.actualYield = existing.actualYield;
+                            if (e.totalYield == 0) e.totalYield = existing.totalYield;
+                            if (e.estimatedYieldKg == 0) e.estimatedYieldKg = existing.estimatedYieldKg;
+                            if (e.estimatedYieldPerHa == 0) e.estimatedYieldPerHa = existing.estimatedYieldPerHa;
+                            if (e.costPerKg == 0) e.costPerKg = existing.costPerKg;
+                            if (e.estimatedHarvestDate == null || e.estimatedHarvestDate.isEmpty()) {
+                                e.estimatedHarvestDate = existing.estimatedHarvestDate;
+                            }
+                        }
+                    }
                     workProgramDao.upsert(e);
-                    if (e != null && e.id != null) {
+                    if (e.id != null) {
                         remoteById.put(e.id, e);
                     }
                 }
@@ -323,12 +250,21 @@ public class WorkProgramRepository {
             List<WorkProgramEntity> merged = new ArrayList<>();
             if (local != null) {
                 for (WorkProgramEntity e : local) {
-                    if (e != null && e.id != null && !remoteById.containsKey(e.id)
-                            && System.currentTimeMillis() - e.lastUpdated > 120000) {
-                        workProgramDao.deleteById(e.id);
+                    if (e != null && e.id != null && !remoteById.containsKey(e.id)) {
+                        boolean pending = db.syncActionDao().countForEntity(e.id, "work_program") > 0;
+                        long age = System.currentTimeMillis() - e.lastUpdated;
+                        if (OfflineSyncRules.mayDeleteMissingLocalRow(
+                                LocalDataManager.isOnline(context), age, pending)) {
+                            workProgramDao.deleteById(e.id);
+                            continue;
+                        }
+                    }
+                    WorkProgramEntity remote = e != null && e.id != null ? remoteById.get(e.id) : null;
+                    if (e != null && e.id != null && pendingIds.contains(e.id)) {
+                        if (remote != null) e.loggedExpenses = remote.loggedExpenses;
+                        merged.add(e);
                         continue;
                     }
-                    WorkProgramEntity remote = e.id != null ? remoteById.get(e.id) : null;
                     if (remote != null) {
                         e.loggedExpenses = remote.loggedExpenses;
                         e.completionRate = remote.completionRate;

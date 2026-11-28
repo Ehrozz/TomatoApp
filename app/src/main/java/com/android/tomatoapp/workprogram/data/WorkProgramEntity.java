@@ -76,6 +76,20 @@ public class WorkProgramEntity {
     public double phaseBudget3;
     public double phaseBudget4;
     public double phaseBudget5;
+    public double estimatedYieldKg;
+    public double estimatedYieldPerHa;
+    public double costPerKg;
+    public String estimatedHarvestDate;
+
+    /** Phase the farmer started in. 1 for a program that begins at land preparation. */
+    public int intakeStartPhase = 1;
+    /** Calendar day the ongoing planting was placed. Null for a program started at phase 1. */
+    public String placementDate;
+    /**
+     * Local-only JSON: intake, placement, placementSource, plantingStartDate.
+     * Never written to Firebase. MainActivity deserializes this class, so this must stay a String.
+     */
+    public String extraJson;
 
     /**
      * Default constructor required for Room.

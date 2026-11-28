@@ -12,7 +12,7 @@ public interface SyncActionDao {
     @Insert
     void insert(SyncActionEntity action);
 
-    @Query("SELECT * FROM sync_queue WHERE userId = :userId ORDER BY timestamp ASC")
+    @Query("SELECT * FROM sync_queue WHERE userId = :userId ORDER BY queueId ASC")
     List<SyncActionEntity> getAllPending(String userId);
 
     @Delete

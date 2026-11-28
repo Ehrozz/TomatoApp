@@ -80,7 +80,7 @@ public final class TaskKnowledgeBase {
                 break;
             case "trellis-install":
             case "trellis-adjust":
-                why = "Trellising supports the plant canopy and keeps growth organized.";
+                why = "Trellising in the second week after transplanting supports the canopy. Install the stakes, tie plants gently, and replace weak supports.";
                 sources = "";
                 break;
             case "basal-fertilizer":

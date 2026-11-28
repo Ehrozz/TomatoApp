@@ -128,26 +128,6 @@ public class DiseaseData {
                 "Alternaria solani → soilborne fungus surviving in debris, spreads by rain splash, wind, and contaminated tools."
         ));
 
-        diseaseMap.put("Late Blight (Phytophthora infestans)", new DiseaseInfo(
-                "Highly destructive disease that can devastate entire tomato fields within days under favorable conditions.",
-                "Causal organism: Phytophthora infestans, a water mold (oomycete). Survives in plant debris and spreads rapidly via spores in cool, wet conditions.",
-                "• Plant resistant varieties\n" +
-                        "• Use well-drained fields\n" +
-                        "• Apply copper-based fungicides preventively\n" +
-                        "• Monitor fields and destroy infected plants\n" +
-                        "• Rotate crops, avoid potatoes nearby\n" +
-                        "• Destroy volunteer potato and tomato plants",
-                "Late blight can wipe out a field within days. Fungicides protect healthy plants but do not cure "
-                        + "infected ones, so spray before the disease arrives or at the first sign during cool, wet "
-                        + "weather. Metalaxyl-resistant strains are common, so rotate fungicide groups. Remove and bag "
-                        + "infected plants and tell neighboring growers. Contact your agriculture office quickly if it appears.",
-                "Oomycete (fungus-like)",
-                "Leaves: Large, irregular water-soaked lesions; white mold underside.\n" +
-                        "Stems: Dark brown-black lesions, may girdle stems.\n" +
-                        "Fruits: Water-soaked brown lesions, white mold under wet conditions.",
-                "Phytophthora infestans → spreads via wind and rain, thrives in cool humid weather, infects tomato & potato."
-        ));
-
         diseaseMap.put("Anthracnose (Colletotrichum spp.)", new DiseaseInfo(
                 "A fungal disease that mainly affects ripening tomato fruits, causing sunken, dark lesions and fruit rot.",
                 "Caused by Colletotrichum spp. Spores spread mainly by rain splash and overhead irrigation; infected fruit and crop debris are important sources of inoculum.",
@@ -222,6 +202,48 @@ public class DiseaseData {
                 "None",
                 "Pale yellow or white, firm patch on the sun-facing side that may become papery or necrotic.",
                 "No pest causes this physiological disorder."
+        ));
+
+        diseaseMap.put("Blotchy Ripening", new DiseaseInfo(
+                "A non-infectious physiological disorder in which tomato fruit colors unevenly, leaving yellow or green patches that stay firm.",
+                "Hot weather, water stress, or low potassium while the fruit is coloring. No pathogen is involved.",
+                "• Keep soil moisture even and mulch the bed\n" +
+                        "• Shade plants during extreme heat\n" +
+                        "• Use a balanced fertilizer and avoid heavy nitrogen",
+                "Affected patches will not even out. Use the fruit soon, or discard fruit you will not use. "
+                        + "Verify the flesh before use. A soil test shows whether potassium is low. "
+                        + "Keep later fruit shaded and water the bed evenly.",
+                "None",
+                "Yellow, orange, or green patches on fruit that is otherwise coloring. The patches often stay hard.",
+                "No pest causes this physiological disorder."
+        ));
+
+        // Internal result for a rotten fruit with no condition named.
+        // Not listed in the information guide.
+        diseaseMap.put("Rotten Fruit", new DiseaseInfo(
+                "The fruit is rotten. Discard it, or use it after trimming only if you verify the flesh yourself.",
+                "The fruit is rotten.",
+                "• Remove rotten fruit from the plant\n" +
+                        "• Keep fruit off the soil\n" +
+                        "• Check new fruit often",
+                "Discard the fruit, or use it after trimming only if you verify the flesh yourself.",
+                "None",
+                "Soft, sunken, or broken-down tissue.",
+                "No pest is named for this result."
+        ));
+
+        // Internal result when ripeness is confident and the condition verdict is not.
+        // Not listed in the information guide.
+        diseaseMap.put("Condition Unconfirmed", new DiseaseInfo(
+                "A tomato fruit was detected, but the condition could not be confirmed.",
+                "The condition model did not reach a confident verdict.",
+                "• Retake a close, well-lit photo of the affected area\n" +
+                        "• Keep the fruit in the frame\n" +
+                        "• Check the fruit again after it colors",
+                "The condition could not be confirmed. Retake a close, well-lit photo of the affected area.",
+                "None",
+                "The scan did not confirm a condition on this fruit.",
+                "No specific cause was identified."
         ));
 
         diseaseMap.put("Fruit Worm (Fruit Borer)", new DiseaseInfo(

@@ -2,6 +2,7 @@ package com.android.tomatoapp.task.data;
 
 import androidx.annotation.Nullable;
 
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
@@ -148,9 +149,12 @@ public final class TomatoWorkProgramScheduler {
                     sowing.plusDays(18), sowing.plusDays(20),
                     "sow", 0, input.variety,
                     "5-7 days before transplanting: gradually reduce water and expose seedlings to sunlight.");
-            add(result, "phase1-transition", 1, TaskTemplate.Type.NOTE, "Phase 1 Transition indicator",
-                    sowing.plusDays(24), phase1End, "sow", 0, input.variety,
-                    "Wait for seedlings to develop 3-5 true leaves before moving to Phase 2.");
+            // Shown on every open day from the Q1 window until transplant is recorded.
+            if (input.transplantDate == null) {
+                add(result, "phase1-transition", 1, TaskTemplate.Type.NOTE, "Phase 1 Transition indicator",
+                        sowing.plusDays(14), phase1End, "sow", 0, input.variety,
+                        "Answer the phase question in Daily Task to continue.");
+            }
         } else {
             add(result, "land-preparation", 1, TaskTemplate.Type.MAIN,
                     "Prepare land and growing area", scheduleStartDate, scheduleStartDate,
@@ -169,106 +173,105 @@ public final class TomatoWorkProgramScheduler {
         }
 
         if (transplant != null) {
-            LocalDate ph3 = input.p3 != null ? input.p3 : transplant.plusDays(28);
-            LocalDate ph4 = input.p4 != null ? input.p4 : transplant.plusDays(56);
-            LocalDate ph5 = input.p5 != null ? input.p5 : transplant.plusDays(84);
-            LocalDate phase2End = ph3.minusDays(1);
+            // No invented phase dates. An open phase runs maintenance through throughDate.
+            PhaseTimeline timeline = timeline(input);
+            LocalDate phase2End = input.p3 != null ? input.p3.minusDays(1) : scheduleThroughDate;
             add(result, "mulch", 2, TaskTemplate.Type.MAIN, "Mulching (3 to 5 days)", transplant, transplant.plusDays(4),
                     "transplant", 0, input.variety,
                     "Main: black plastic mulch to conserve moisture, suppress weeds, and prevent soil splash. Optional: rice hull or coconut husk mulch. Lay mulch immediately after transplanting, cut a hole per seedling, and secure edges with soil.");
             add(result, "transplant", 2, TaskTemplate.Type.MAIN, "Transplanting", transplant, transplant,
                     "sow", 0, input.variety,
                     "Transplant 25-30-day-old seedlings in the morning, late afternoon, or on cloudy days. Spacing: Determinate 50 x 50 cm; Indeterminate/semi-determinate 50-75 x 150 cm. Ensure seedlings have 3-5 true leaves. Water immediately after transplanting to reduce stress.");
-            add(result, "trellis-install", 2, TaskTemplate.Type.MAIN, "Trellising / staking (indeterminate/semi-determinate only)", transplant.plusDays(28),
-                    transplant.plusDays(35), "transplant", 0, input.variety,
-                    "Install supports (bamboo, ipil-ipil posts, or nylon ties) 1 month after transplanting. Tie seedlings gently to prevent stem breakage.");
+            add(result, "trellis-install", 2, TaskTemplate.Type.MAIN,
+                    "Trellising / staking (indeterminate/semi-determinate only)",
+                    transplant.plusDays(7), transplant.plusDays(13), "transplant", 0, input.variety,
+                    "Second week after transplanting (7-13 DAT). Install supports (bamboo, ipil-ipil posts, or nylon ties), tie plants gently, and replace weak supports.");
             add(result, "basal-fertilizer", 2, TaskTemplate.Type.MAIN, "Fertilization / nutrient management (Basal)", transplant, transplant,
                     "transplant", 0, input.variety,
                     "Basal (at transplanting): complete fertilizer 14-14-14 or 15-15-15, 10 g per plant along the furrow. Optional organic: vermicompost or well-decomposed manure, 0.5-1 kg per hill.");
             add(result, "side-dress-1", 2, TaskTemplate.Type.MAIN, "Fertilization: First side-dressing (10-15 DAT)", transplant.plusDays(10),
                     transplant.plusDays(15), "transplant", 0, input.variety,
                     "First side-dressing (10-15 DAT): Urea (46-0-0) 10 g + Muriate of Potash (0-0-60) 10 g per plant.");
+            // DAT windows stay on transplant even when phase 3 starts inside them.
+            addLabeled(result, timeline, "side-dress-2", TaskTemplate.Type.MAIN,
+                    "Side-dressing / nutrient management (Second side-dressing)",
+                    transplant.plusDays(21), transplant.plusDays(27), input.variety,
+                    "Second side-dressing 3-4 weeks after transplanting: Urea (46-0-0) 10 g per plant + Muriate of Potash (0-0-60) 10 g per plant. Optional organic: vermicompost or well-decomposed manure, 0.5-1 kg per plant.");
+            addLabeled(result, timeline, "hilling", TaskTemplate.Type.MAIN, "Weeding / hilling-up",
+                    transplant.plusDays(25), transplant.plusDays(30), input.variety,
+                    "Remove weeds manually or with shallow cultivation. Hill up soil around the base of plants 25-30 days after transplanting.");
+            addLabeled(result, timeline, "side-dress-3", TaskTemplate.Type.MAIN,
+                    "Side-dressing / nutrient management (Third side-dressing)",
+                    transplant.plusDays(35), transplant.plusDays(42), input.variety,
+                    "Third side-dressing 3-4 weeks after second side-dressing: Urea (46-0-0) 10 g per plant + Muriate of Potash (0-0-60) 10 g per plant. Optional organic: vermicompost or well-decomposed manure, 0.5-1 kg per plant.");
             addRecurring(result, "water-2", 2, TaskTemplate.Type.MAINTENANCE, "Water plants", transplant,
                     phase2End, "transplant", 1, input.variety, "Watering: daily or as needed, adjust based on weather.");
             addRecurring(result, "weed-2", 2, TaskTemplate.Type.MAINTENANCE, "Weeding", transplant.plusDays(6),
                     phase2End, "transplant", 7, input.variety, "Weeding: 1 a week.");
-            addRecurring(result, "monitor-2", 2, TaskTemplate.Type.MAINTENANCE, "Pest/disease scan",
-                    transplant.plusDays(6), phase2End, "transplant", 7, input.variety, "Pest/disease scan: 1 a week.");
+            addWeekdays(result, "monitor-2", 2, TaskTemplate.Type.MAINTENANCE, "Pest/disease scan",
+                    transplant, phase2End, input.variety, "twice a week (Mon and Thu)");
             addRecurring(result, "prune-2", 2, TaskTemplate.Type.MAINTENANCE, "Pruning/sucker removal",
                     transplant.plusDays(6), phase2End, "transplant", 7, input.variety, "Pruning/sucker removal: 1 a week (only if overcrowded; remove weak shoots).");
-            add(result, "phase2-transition", 2, TaskTemplate.Type.NOTE, "Phase 2 Transition indicator",
-                    transplant.plusDays(25), phase2End, "transplant", 0, input.variety,
-                    "Plants begin flowering; all one-time activities complete.");
+            if (input.p3 == null) {
+                add(result, "phase2-transition", 2, TaskTemplate.Type.NOTE, "Phase 2 Transition indicator",
+                        transplant.plusDays(7), phase2End, "transplant", 0, input.variety,
+                        "Answer the phase question in Daily Task to continue.");
+            }
 
-            LocalDate phase3End = ph4.minusDays(1);
-            add(result, "side-dress-2", 3, TaskTemplate.Type.MAIN, "Side-dressing / nutrient management (Second side-dressing)", ph3.plusDays(21 - 28),
-                    ph3.plusDays(27 - 28), "transplant", 0, input.variety,
-                    "Second side-dressing 3-4 weeks after transplanting: Urea (46-0-0) 10 g per plant + Muriate of Potash (0-0-60) 10 g per plant. Optional organic: vermicompost or well-decomposed manure, 0.5-1 kg per plant.");
-            add(result, "hilling", 3, TaskTemplate.Type.MAIN, "Weeding / hilling-up", ph3.plusDays(25 - 28),
-                    ph3.plusDays(30 - 28), "transplant", 0, input.variety,
-                    "Remove weeds manually or with shallow cultivation. Hill up soil around the base of plants 25-30 days after transplanting.");
-            add(result, "side-dress-3", 3, TaskTemplate.Type.MAIN, "Side-dressing / nutrient management (Third side-dressing)", ph3.plusDays(35 - 28),
-                    ph3.plusDays(42 - 28), "transplant", 0, input.variety,
-                    "Third side-dressing 3-4 weeks after second side-dressing: Urea (46-0-0) 10 g per plant + Muriate of Potash (0-0-60) 10 g per plant. Optional organic: vermicompost or well-decomposed manure, 0.5-1 kg per plant.");
-            addRecurring(result, "water-3", 3, TaskTemplate.Type.MAINTENANCE, "Water plants", ph3.plusDays(28 - 28),
-                    phase3End, "transplant", 1, input.variety, "Watering: daily or as needed, more if hot/dry.");
-            addRecurring(result, "monitor-3", 3, TaskTemplate.Type.MAINTENANCE, "Pest/disease scan",
-                    ph3.plusDays(28 - 28), phase3End, "transplant", 7, input.variety, "Pest/disease scan: 1 a week; apply biopesticides or chemicals if thresholds are exceeded.");
-            addRecurring(result, "prune-3", 3, TaskTemplate.Type.MAINTENANCE, "Pruning", ph3.plusDays(28 - 28),
-                    phase3End, "transplant", 7, input.variety, "Pruning: 1 a week; remove lower leaves and side shoots for airflow. Indeterminate varieties continue trellis pruning.");
-            add(result, "phase3-transition", 3, TaskTemplate.Type.NOTE, "Phase 3 Transition indicator",
-                    transplant.plusDays(50), phase3End, "transplant", 0, input.variety,
-                    "Move to Phase 4 when flowers are present and all one-time activities are complete.");
+            if (input.p3 != null) {
+                LocalDate phase3End = input.p4 != null ? input.p4.minusDays(1) : scheduleThroughDate;
+                addRecurring(result, "water-3", 3, TaskTemplate.Type.MAINTENANCE, "Water plants", input.p3,
+                        phase3End, "transplant", 1, input.variety, "Watering: daily or as needed, more if hot/dry.");
+                addWeekdays(result, "monitor-3", 3, TaskTemplate.Type.MAINTENANCE, "Pest/disease scan",
+                        input.p3, phase3End, input.variety, "twice a week (Mon and Thu)");
+                addRecurring(result, "prune-3", 3, TaskTemplate.Type.MAINTENANCE, "Pruning", input.p3,
+                        phase3End, "transplant", 7, input.variety, "Pruning: 1 a week; remove lower leaves and side shoots for airflow. Indeterminate varieties continue trellis pruning.");
+                if (input.p4 == null) {
+                    add(result, "phase3-transition", 3, TaskTemplate.Type.NOTE, "Phase 3 Transition indicator",
+                            input.p3.plusDays(7), phase3End, "transplant", 0, input.variety,
+                            "Answer the phase question in Daily Task to continue.");
+                }
+            }
 
-            LocalDate phase4End = ph5.minusDays(1);
-            add(result, "side-dress-4", 4, TaskTemplate.Type.MAIN, "Fertilization / nutrient management (Fourth side-dressing)", ph4.plusDays(56 - 56),
-                    ph4.plusDays(62 - 56), "transplant", 0, input.variety,
-                    "Fourth side-dressing at peak flowering/fruit set, using the same rates: Urea (46-0-0) 10 g per plant + Muriate of Potash (0-0-60) 10 g per plant. Optional organic: vermicompost or well-decomposed manure, 0.5-1 kg per plant.");
-            add(result, "trellis-adjust", 4, TaskTemplate.Type.MAIN, "Trellising adjustment (indeterminate/semi-determinate only)", ph4.plusDays(56 - 56),
-                    ph4.plusDays(62 - 56), "transplant", 0, input.variety,
-                    "Replace weak supports and tie plants properly.");
-            addRecurring(result, "water-4", 4, TaskTemplate.Type.MAINTENANCE, "Water plants", ph4.plusDays(56 - 56),
-                    phase4End, "transplant", 1, input.variety, "Watering: daily or as needed, more frequent if hot/dry.");
-            addRecurring(result, "monitor-4", 4, TaskTemplate.Type.MAINTENANCE, "Pest/disease scan",
-                    ph4.plusDays(56 - 56), phase4End, "transplant", 3, input.variety, "Pest/disease scan: every 3 days.");
-            addRecurring(result, "mulch-care-4", 4, TaskTemplate.Type.MAINTENANCE, "Mulching / soil care",
-                    ph4.plusDays(56 - 56), phase4End, "transplant", 7, input.variety, "Mulching / soil care: 1 a week; maintain mulch.");
-            addRecurring(result, "prune-4", 4, TaskTemplate.Type.MAINTENANCE, "Pruning", ph4.plusDays(60 - 56),
-                    phase4End, "transplant", 7, input.variety, "Pruning: once a week, on the 5th or 6th day only; remove unnecessary shoots or diseased leaves.");
-            add(result, "phase4-transition", 4, TaskTemplate.Type.NOTE, "Phase 4 Transition indicator (week 16)",
-                    transplant.plusDays(77), phase4End, "transplant", 0, input.variety,
-                    "Flowers continue setting, fruits start maturing; one-time activities completed.");
+            if (input.p4 != null) {
+                LocalDate phase4End = input.p5 != null ? input.p5.minusDays(1) : scheduleThroughDate;
+                add(result, "side-dress-4", 4, TaskTemplate.Type.MAIN,
+                        "Fertilization / nutrient management (Fourth side-dressing)",
+                        input.p4, input.p4.plusDays(6), "transplant", 0, input.variety,
+                        "Fourth side-dressing at peak flowering/fruit set, using the same rates: Urea (46-0-0) 10 g per plant + Muriate of Potash (0-0-60) 10 g per plant. Optional organic: vermicompost or well-decomposed manure, 0.5-1 kg per plant.");
+                addRecurring(result, "water-4", 4, TaskTemplate.Type.MAINTENANCE, "Water plants", input.p4,
+                        phase4End, "transplant", 1, input.variety, "Watering: daily or as needed, more frequent if hot/dry.");
+                addRecurring(result, "monitor-4", 4, TaskTemplate.Type.MAINTENANCE, "Pest/disease scan",
+                        input.p4, phase4End, "transplant", 3, input.variety, "Pest/disease scan: every 3 days.");
+                addRecurring(result, "mulch-care-4", 4, TaskTemplate.Type.MAINTENANCE, "Mulching / soil care",
+                        input.p4, phase4End, "transplant", 7, input.variety, "Mulching / soil care: 1 a week; maintain mulch.");
+                addRecurring(result, "prune-4", 4, TaskTemplate.Type.MAINTENANCE, "Pruning", input.p4.plusDays(4),
+                        phase4End, "transplant", 7, input.variety, "Pruning: once a week, on the 5th or 6th day only; remove unnecessary shoots or diseased leaves.");
+                if (input.p5 == null) {
+                    add(result, "phase4-transition", 4, TaskTemplate.Type.NOTE, "Phase 4 Transition indicator",
+                            input.p4.plusDays(7), phase4End, "transplant", 0, input.variety,
+                            "Answer the phase question in Daily Task to continue.");
+                }
+            }
 
-            LocalDate phase5Start = ph5;
-            add(result, "harvest-guidance", 5, TaskTemplate.Type.NOTE, "Harvesting (weekly according to fruit maturity and market)",
-                    phase5Start, throughDate, "transplant", 0, input.variety,
-                    "Harvesting, weekly according to fruit maturity and market:\n• Mature green: cream streaks at blossom end; suitable for distant markets.\n• Breaker / pink: blossom end turns pinkish/reddish; suitable for nearby markets.\n• Red ripe: fully red; ideal for home consumption or immediate sale.\nTechnique: Harvest early morning or late afternoon to avoid heat stress. Cut or twist fruit carefully. Use baskets, crates, or padded containers to prevent bruising.");
-            add(result, "postharvest-handling", 5, TaskTemplate.Type.NOTE, "Postharvest handling (reminder only)",
-                    phase5Start, throughDate, "transplant", 0, input.variety,
-                    "Sort by size, color, and condition; wash gently, dry, and pack in sturdy crates with cushioning.");
-            addRecurring(result, "water-5", 5, TaskTemplate.Type.MAINTENANCE, "Water plants", phase5Start,
-                    throughDate, "transplant", 1, input.variety, "Watering: daily or as needed; avoid excess to prevent fruit splitting.");
-            addRecurring(result, "cleanup-5", 5, TaskTemplate.Type.MAINTENANCE, "Pruning / cleanup",
-                    phase5Start, throughDate, "transplant", 7, input.variety, "Pruning / cleanup: once a week; remove senescent or diseased leaves.");
-            addRecurring(result, "monitor-5", 5, TaskTemplate.Type.MAINTENANCE, "Pest/disease scan",
-                    phase5Start, throughDate, "transplant", 3, input.variety, "Pest/disease scan: every 3 days; treat as needed.");
-            addRecurring(result, "stop-indicator", 5, TaskTemplate.Type.MILESTONE, "Have you harvested or tomato plants dies?",
-                    phase5Start, throughDate, "transplant", 14, input.variety,
-                    "Check whether harvesting is completed or the plants have reached the end of their lifecycle.");
+            if (input.p5 != null) {
+                add(result, "harvest-guidance", 5, TaskTemplate.Type.NOTE, "Harvesting (weekly according to fruit maturity and market)",
+                        input.p5, scheduleThroughDate, "transplant", 0, input.variety,
+                        "Harvesting, weekly according to fruit maturity and market:\n• Mature green: cream streaks at blossom end; suitable for distant markets.\n• Breaker / pink: blossom end turns pinkish/reddish; suitable for nearby markets.\n• Red ripe: fully red; ideal for home consumption or immediate sale.\nTechnique: Harvest early morning or late afternoon to avoid heat stress. Cut or twist fruit carefully. Use baskets, crates, or padded containers to prevent bruising.");
+                add(result, "postharvest-handling", 5, TaskTemplate.Type.NOTE, "Postharvest handling (reminder only)",
+                        input.p5, scheduleThroughDate, "transplant", 0, input.variety,
+                        "Sort by size, color, and condition; wash gently, dry, and pack in sturdy crates with cushioning.");
+                addRecurring(result, "water-5", 5, TaskTemplate.Type.MAINTENANCE, "Water plants", input.p5,
+                        scheduleThroughDate, "transplant", 1, input.variety, "Watering: daily or as needed; avoid excess to prevent fruit splitting.");
+                addRecurring(result, "cleanup-5", 5, TaskTemplate.Type.MAINTENANCE, "Pruning / cleanup",
+                        input.p5, scheduleThroughDate, "transplant", 7, input.variety, "Pruning / cleanup: once a week; remove senescent or diseased leaves.");
+                addRecurring(result, "monitor-5", 5, TaskTemplate.Type.MAINTENANCE, "Pest/disease scan",
+                        input.p5, scheduleThroughDate, "transplant", 3, input.variety, "Pest/disease scan: every 3 days; treat as needed.");
+                addRecurring(result, "stop-indicator", 5, TaskTemplate.Type.MILESTONE, "Have you harvested or tomato plants dies?",
+                        input.p5, scheduleThroughDate, "transplant", 14, input.variety,
+                        "Check whether harvesting is completed or the plants have reached the end of their lifecycle.");
+            }
         }
-                if (transplant != null) {
-                for (int i = 0; i < result.size(); i++) {
-                        ScheduledTask t = result.get(i);
-                        if (t.phase < 2) continue;
-                        int p = TaskSchedule.getPhaseNumber(
-                                input.plantingStartDate, transplant, input.stopDate, t.startDate,
-                                input.p3, input.p4, input.p5);
-                        if (p >= 2 && p != t.phase) {
-                        result.set(i, new ScheduledTask(t.id, p, t.type, t.title, t.startDate,
-                                t.endDate, t.trigger, t.frequencyDays, t.variety, t.details));
-                        }
-                }
-                }
         filterVariety(result, input.variety);
         result.removeIf(task -> task.startDate.isAfter(scheduleThroughDate));
         Collections.sort(result, Comparator.comparing((ScheduledTask task) -> task.startDate)
@@ -368,6 +371,33 @@ public final class TomatoWorkProgramScheduler {
             } else {
                 add(result, id, phase, type, title, date, date, trigger, frequency, variety, details);
             }
+        }
+    }
+
+    private static PhaseTimeline timeline(Input input) {
+        return new PhaseTimeline(input.plantingStartDate, input.sowingDate, input.transplantDate,
+                input.p3, input.p4, input.p5, input.stopDate);
+    }
+
+    /** One-time DAT work keeps its transplant window. The phase name follows the window start. */
+    private static void addLabeled(List<ScheduledTask> result, PhaseTimeline timeline, String id,
+                                   TaskTemplate.Type type, String title, LocalDate start, LocalDate end,
+                                   String variety, String details) {
+        if (start == null) return;
+        int phase = timeline.phaseOf(start);
+        if (phase < 1) phase = 2;
+        add(result, id, phase, type, title, start, end, "transplant", 0, variety, details);
+    }
+
+    /** Monday and Thursday inside the phase, instead of a 7-day stride. */
+    private static void addWeekdays(List<ScheduledTask> result, String id, int phase,
+                                    TaskTemplate.Type type, String title, LocalDate start,
+                                    LocalDate end, String variety, String details) {
+        if (start == null || end == null || end.isBefore(start)) return;
+        for (LocalDate date = start; !date.isAfter(end); date = date.plusDays(1)) {
+            DayOfWeek day = date.getDayOfWeek();
+            if (day != DayOfWeek.MONDAY && day != DayOfWeek.THURSDAY) continue;
+            add(result, id, phase, type, title, date, date, "transplant", 0, variety, details);
         }
     }
 

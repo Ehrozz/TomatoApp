@@ -34,6 +34,12 @@ public class InformationInterface extends BaseBottomNavActivity {
     private String activeCategory = null; // null = all
     private String searchQuery = "";
 
+    /**
+     * Pest rows stay in the table below and are not listed. The pest scan button is hidden separately.
+     * Older diseases (leaf mold, mosaic virus, spider mites, fruit worm) stay visible.
+     */
+    private static final boolean HIDE_PEST_GUIDE_ROWS = true;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -85,7 +91,7 @@ public class InformationInterface extends BaseBottomNavActivity {
             if      (v == catAll)       { activeCategory = null;        setCatActive(catAll,       true); }
             else if (v == catFungal)    { activeCategory = "fungal";    setCatActive(catFungal,    true); }
             else if (v == catBacterial) { activeCategory = "bacterial"; setCatActive(catBacterial, true); }
-            else if (v == catPest)      { activeCategory = "pest";      setCatActive(catPest,      true); }
+            else if (v == catPest)      { activeCategory = "disorder";  setCatActive(catPest,      true); }
             else if (v == catViral)     { activeCategory = "viral";     setCatActive(catViral,     true); }
             filterList();
         };
@@ -121,6 +127,17 @@ public class InformationInterface extends BaseBottomNavActivity {
         adapter.updateItems(filtered);
     }
 
+    /** Pest-only guide rows. Diseases, including the older ones, are not in this list. */
+    private static boolean isPestGuideRow(String name) {
+        return "Whiteflies".equals(name)
+                || "Aphids".equals(name)
+                || "Flea Beetles".equals(name)
+                || "Leaf Miner".equals(name)
+                || "Melon Fly".equals(name)
+                || "Lady Beetle".equals(name)
+                || "Worms".equals(name);
+    }
+
     private void prepareDiseaseList() {
         // { displayName, category }  (displayName is also the lookup key in DiseaseData)
         String[][] entries = {
@@ -151,6 +168,7 @@ public class InformationInterface extends BaseBottomNavActivity {
         for (String[] row : entries) {
             String name = row[0];
             String category = row[1];
+            if (HIDE_PEST_GUIDE_ROWS && isPestGuideRow(name)) continue;
             String fullName = DiseaseData.findFullName(name);
             DiseaseInfo info = DiseaseData.getDiseaseInfo(fullName != null ? fullName : name);
             String description = "Information not available.";

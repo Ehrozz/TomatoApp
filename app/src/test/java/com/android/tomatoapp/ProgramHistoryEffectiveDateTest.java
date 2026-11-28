@@ -13,14 +13,16 @@ public class ProgramHistoryEffectiveDateTest {
     private static final LocalDate ACTUAL = LocalDate.of(2026, 8, 1);
 
     @Test
-    public void phaseTwoStartsAtPlacement() {
-        assertEquals(PLACEMENT, ProgramHistory.effectiveTransplantDate(ACTUAL, PLACEMENT, 2));
+    public void storedTransplantWins() {
+        assertEquals(ACTUAL, ProgramHistory.effectiveTransplantDate(ACTUAL, PLACEMENT, 2));
+        assertEquals(ACTUAL, ProgramHistory.effectiveTransplantDate(ACTUAL, PLACEMENT, 3));
     }
 
     @Test
-    public void phaseThreeStartsTwentyEightDaysBeforePlacement() {
+    public void missingTransplantDerivesFromPlacement() {
+        assertEquals(PLACEMENT, ProgramHistory.effectiveTransplantDate(null, PLACEMENT, 2));
         assertEquals(PLACEMENT.minusDays(28),
-                ProgramHistory.effectiveTransplantDate(ACTUAL, PLACEMENT, 3));
+                ProgramHistory.effectiveTransplantDate(null, PLACEMENT, 3));
     }
 
     @Test

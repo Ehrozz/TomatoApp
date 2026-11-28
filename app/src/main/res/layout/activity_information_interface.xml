@@ -65,7 +65,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Disease &amp; Pest Guide"
+                        android:text="Disease &amp; Disorder Guide"
                         android:textColor="@color/white"
                         android:textSize="20sp"
                         android:textStyle="bold" />
@@ -73,7 +73,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Learn about common tomato threats"
+                        android:text="Tomato diseases and physiological disorders"
                         android:textColor="@color/white"
                         android:textSize="12sp"
                         android:layout_marginTop="2dp"
@@ -115,7 +115,7 @@
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
                     android:layout_weight="1"
-                    android:hint="Search diseases or pests..."
+                    android:hint="Search diseases or disorders..."
                     android:textColorHint="@color/muted"
                     android:textColor="@color/text_primary"
                     android:textSize="13sp"
@@ -236,7 +236,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="match_parent"
-                        android:text="🐛 Pest"
+                        android:text="Disorder"
                         android:textColor="@color/text_primary"
                         android:textSize="12sp"
                         android:textStyle="bold"

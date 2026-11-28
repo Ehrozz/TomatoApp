@@ -7,6 +7,7 @@ import org.junit.Test;
 import java.time.LocalDate;
 import java.util.Collections;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 public class ProgressCalculatorTest {
@@ -21,6 +22,9 @@ public class ProgressCalculatorTest {
 
         assertTrue(result.overall < 100);
         assertTrue(result.stages[1] < 100);
+        assertEquals(0, result.stages[2]);
+        assertEquals(0, result.stages[3]);
+        assertEquals(0, result.stages[4]);
     }
 
     @Test

@@ -1033,6 +1033,12 @@ public class AnalyticsActivity extends BaseBottomNavActivity {
         TextView projectedProfit = card.findViewById(R.id.projectedProfit);
         TextView completionRate = card.findViewById(R.id.completionRate);
         TextView loggedExpenses = card.findViewById(R.id.loggedExpenses);
+        TextView plantsPlanted = card.findViewById(R.id.plantsPlanted);
+        TextView estimatedYieldKg = card.findViewById(R.id.estimatedYieldKg);
+        TextView estimatedYieldPerHa = card.findViewById(R.id.estimatedYieldPerHa);
+        TextView estimatedHarvestDate = card.findViewById(R.id.estimatedHarvestDate);
+        TextView costPerKg = card.findViewById(R.id.costPerKg);
+        TextView actualYieldKg = card.findViewById(R.id.actualYieldKg);
         android.widget.ProgressBar programProgressBar = card.findViewById(R.id.programProgressBar);
         View programHeader = card.findViewById(R.id.programHeader);
         View programDetails = card.findViewById(R.id.programDetails);
@@ -1069,6 +1075,58 @@ public class AnalyticsActivity extends BaseBottomNavActivity {
         }
         if (completionRate != null) {
             completionRate.setText(String.format(Locale.getDefault(), "Completion: %.0f%%", program.completionRate));
+        }
+        if (plantsPlanted != null) {
+            if (program.plantCount > 0) {
+                plantsPlanted.setVisibility(View.VISIBLE);
+                plantsPlanted.setText(String.format(Locale.getDefault(), "Plants planted: %,d", program.plantCount));
+            } else {
+                plantsPlanted.setVisibility(View.GONE);
+            }
+        }
+        if (estimatedYieldKg != null) {
+            if (program.estimatedYieldKg > 0) {
+                estimatedYieldKg.setVisibility(View.VISIBLE);
+                estimatedYieldKg.setText(String.format(Locale.getDefault(),
+                        "Estimated yield (kg): %,.2f", program.estimatedYieldKg));
+            } else {
+                estimatedYieldKg.setVisibility(View.GONE);
+            }
+        }
+        if (estimatedYieldPerHa != null) {
+            if (program.estimatedYieldPerHa > 0) {
+                estimatedYieldPerHa.setVisibility(View.VISIBLE);
+                estimatedYieldPerHa.setText(String.format(Locale.getDefault(),
+                        "Estimated yield per ha: %,.2f", program.estimatedYieldPerHa));
+            } else {
+                estimatedYieldPerHa.setVisibility(View.GONE);
+            }
+        }
+        if (estimatedHarvestDate != null) {
+            if (program.estimatedHarvestDate != null && !program.estimatedHarvestDate.isEmpty()) {
+                estimatedHarvestDate.setVisibility(View.VISIBLE);
+                estimatedHarvestDate.setText(String.format(Locale.getDefault(),
+                        "Estimated harvest date: %s", program.estimatedHarvestDate));
+            } else {
+                estimatedHarvestDate.setVisibility(View.GONE);
+            }
+        }
+        if (costPerKg != null) {
+            if (program.costPerKg > 0) {
+                costPerKg.setVisibility(View.VISIBLE);
+                costPerKg.setText(String.format(Locale.getDefault(), "Cost per kg: ₱%,.2f", program.costPerKg));
+            } else {
+                costPerKg.setVisibility(View.GONE);
+            }
+        }
+        if (actualYieldKg != null) {
+            if (program.totalYield > 0) {
+                actualYieldKg.setVisibility(View.VISIBLE);
+                actualYieldKg.setText(String.format(Locale.getDefault(),
+                        "Actual yield (kg): %,.2f", program.totalYield));
+            } else {
+                actualYieldKg.setVisibility(View.GONE);
+            }
         }
         if (programProgressBar != null) {
             programProgressBar.setProgress((int) Math.round(Math.max(0, Math.min(100, program.completionRate))));

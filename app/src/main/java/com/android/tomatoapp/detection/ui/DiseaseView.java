@@ -288,6 +288,16 @@ public class DiseaseView extends BaseBottomNavActivity {
             tvDisclaimer.setVisibility(View.GONE);
             pestDescription.setVisibility(View.GONE);
         }
+        hidePestSection();
+    }
+
+    /** The pest card stays in code, but it is not shown. */
+    private void hidePestSection() {
+        if (pestDescription != null) pestDescription.setVisibility(View.GONE);
+        if (pestCommonName != null) pestCommonName.setVisibility(View.GONE);
+        if (pestScientificName != null) pestScientificName.setVisibility(View.GONE);
+        if (pestImageCard != null) pestImageCard.setVisibility(View.GONE);
+        if (pestImage != null) pestImage.setVisibility(View.GONE);
     }
 
     private String extractScientificName(String fullName) {

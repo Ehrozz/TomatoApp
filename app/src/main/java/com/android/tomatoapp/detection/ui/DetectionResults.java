@@ -16,6 +16,8 @@ import androidx.core.content.FileProvider;
 import com.android.tomatoapp.R;
 import com.android.tomatoapp.core.ui.BaseBottomNavActivity;
 import com.android.tomatoapp.detection.data.DetectionHistoryManager;
+import com.android.tomatoapp.detection.utils.ScanResultReader;
+import com.google.android.material.card.MaterialCardView;
 
 import java.io.File;
 import java.io.InputStream;
@@ -26,6 +28,7 @@ public class DetectionResults extends BaseBottomNavActivity {
     private static final String TAG = "DetectionResults";
 
     private TextView identifyViewText, scoreText, finding1, finding2, finding3;
+    private MaterialCardView scoreTag;
     private TextView detectionContextInfo;
     private TextView detectionDescription, detectionSymptoms, detectionCure, detectionAccuracy;
     private TextView badgeNumber;
@@ -50,6 +53,7 @@ public class DetectionResults extends BaseBottomNavActivity {
         identifyViewText = findViewById(R.id.identifyViewText);
         detectionContextInfo = findViewById(R.id.detectionContextInfo);
         scoreText = findViewById(R.id.scoreText);
+        scoreTag = findViewById(R.id.scoreTag);
         finding1 = findViewById(R.id.finding1);
         finding2 = findViewById(R.id.finding2);
         finding3 = findViewById(R.id.finding3);
@@ -140,42 +144,71 @@ public class DetectionResults extends BaseBottomNavActivity {
                 scoreText.setText("—");
             }
 
-            // Populate findings from detection results
+            // Populate findings from detection results.
+            // History only sends the stored fields, so fruit type and ripeness are read back
+            // from the title and the "Ripeness:" line when the extras are missing.
             String description = intent.getStringExtra("description");
             String symptoms = intent.getStringExtra("symptoms");
             String cause = intent.getStringExtra("cause");
             String cure = intent.getStringExtra("cure");
             String prevention = intent.getStringExtra("prevention");
             String title = intent.getStringExtra("title");
+            boolean fruitScan = ScanResultReader.isFruitResult(title, description);
+            ScanResultReader.Kind kind = ScanResultReader.kindFrom(title, description);
+            colorScoreTag(kind);
 
-            // Finding 1 = primary AI verdict (disease name)
-            if (title != null && !title.isEmpty()) {
-                finding1.setText(title);
-            } else if (description != null && !description.isEmpty()) {
-                finding1.setText(description);
+            String headline = ScanResultReader.headlineFrom(
+                    intent.getStringExtra("headline"), description, title);
+            if (headline != null && !headline.isEmpty()) {
+                finding1.setText(headline);
             } else {
                 finding1.setText("Detection result will appear here.");
             }
 
-            // Finding 2 = fruit ripeness (from ripeness field set earlier)
-            String ripeness2 = intent.getStringExtra("ripeness");
-            if (ripeness2 != null && !ripeness2.isEmpty()) {
-                finding2.setText("Fruit ripeness: " + ripeness2);
-            } else if (cause != null && !cause.isEmpty()) {
-                finding2.setText(cause);
+            if (fruitScan) {
+                String conditionLine = ScanResultReader.conditionLine(description);
+                String ripenessLine = ScanResultReader.ripenessLine(description);
+                if (ripenessLine.isEmpty()) {
+                    String ripeness2 = intent.getStringExtra("ripeness");
+                    String ripenessPercent = intent.getStringExtra("ripenessConfidence");
+                    if (ripeness2 != null && !ripeness2.isEmpty()) {
+                        ripenessLine = "Ripeness: " + ripeness2;
+                        if (ripenessPercent != null && !ripenessPercent.isEmpty()) {
+                            ripenessLine += " (" + ripenessPercent + ")";
+                        }
+                    }
+                }
+                StringBuilder lines = new StringBuilder();
+                if (!conditionLine.isEmpty()) {
+                    lines.append(conditionLine);
+                }
+                if (!ripenessLine.isEmpty()) {
+                    if (lines.length() > 0) lines.append('\n');
+                    lines.append(ripenessLine);
+                }
+                if (lines.length() == 0) {
+                    lines.append("Ripeness: Not detected");
+                }
+                finding2.setText(lines.toString());
+                finding3.setText(ScanResultReader.findingTypeLine(title, description));
             } else {
-                finding2.setText("Ripeness: Not detected");
-            }
-
-            // Finding 3 = growth stage context - for future improvements
-            String detectionPhaseStr = String.valueOf(intent.getIntExtra("detectionPhase", 0));
-            int dPhase = intent.getIntExtra("detectionPhase", 0);
-            if (dPhase > 0) {
-                finding3.setText("Growth stage: Phase " + dPhase);
-            } else if (prevention != null && !prevention.isEmpty()) {
-                finding3.setText(prevention);
-            } else {
-                finding3.setText("Growth stage: Not specified");
+                // Leaf scans keep the previous finding rows.
+                String ripeness2 = intent.getStringExtra("ripeness");
+                if (ripeness2 != null && !ripeness2.isEmpty()) {
+                    finding2.setText("Fruit ripeness: " + ripeness2);
+                } else if (cause != null && !cause.isEmpty()) {
+                    finding2.setText(cause);
+                } else {
+                    finding2.setText("Ripeness: Not detected");
+                }
+                int dPhase = intent.getIntExtra("detectionPhase", 0);
+                if (dPhase > 0) {
+                    finding3.setText("Growth stage: Phase " + dPhase);
+                } else if (prevention != null && !prevention.isEmpty()) {
+                    finding3.setText(prevention);
+                } else {
+                    finding3.setText("Growth stage: Not specified");
+                }
             }
 
             // Set detailed information
@@ -189,8 +222,19 @@ public class DetectionResults extends BaseBottomNavActivity {
                 detectionCure.setText(cure);
             }
 
-            // Populate actionable recommendations
-            if (recommendation1 != null) {
+            // Populate actionable recommendations. Explicit keys win; older scans fall back to the cure text.
+            String explicitRecommendation = intent.getStringExtra("recommendation1");
+            if (recommendation1 != null && explicitRecommendation != null && !explicitRecommendation.isEmpty()) {
+                recommendation1.setText(explicitRecommendation);
+                if (recommendation2 != null) {
+                    String second = intent.getStringExtra("recommendation2");
+                    recommendation2.setText(second == null ? "" : second);
+                }
+                if (recommendation3 != null) {
+                    String third = intent.getStringExtra("recommendation3");
+                    recommendation3.setText(third == null ? "" : third);
+                }
+            } else if (recommendation1 != null) {
                 if (cure != null && !cure.isEmpty()) {
                     // Split cure into up to 3 sentences/steps
                     String[] steps = cure.split("\\.");
@@ -205,7 +249,11 @@ public class DetectionResults extends BaseBottomNavActivity {
                 } else {
                     recommendation1.setText("Consult an agricultural expert for treatment.");
                     if (recommendation2 != null) recommendation2.setText("Monitor affected plants closely.");
-                    if (recommendation3 != null) recommendation3.setText("Isolate infected plants to prevent spread.");
+                    if (recommendation3 != null) {
+                        recommendation3.setText(kind == ScanResultReader.Kind.DISEASE
+                                ? "Isolate infected plants to prevent spread."
+                                : "Verify the fruit before you use or discard it.");
+                    }
                 }
             }
 
@@ -256,6 +304,26 @@ public class DetectionResults extends BaseBottomNavActivity {
         setupClickableInfoSections();
     }
     
+    private void colorScoreTag(ScanResultReader.Kind kind) {
+        if (scoreTag == null) return;
+        int colorRes;
+        switch (kind) {
+            case DISEASE:
+                colorRes = R.color.tomato_red;
+                break;
+            case DISORDER:
+                colorRes = R.color.warm_orange;
+                break;
+            case HEALTHY:
+                colorRes = R.color.fresh_green;
+                break;
+            default:
+                colorRes = R.color.muted;
+                break;
+        }
+        scoreTag.setCardBackgroundColor(getResources().getColor(colorRes, getTheme()));
+    }
+
     private void setupClickableInfoSections() {
         // Make symptoms clickable
         if (detectionSymptoms != null) {

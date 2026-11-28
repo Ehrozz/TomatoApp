@@ -26,6 +26,7 @@ import com.android.tomatoapp.settings.data.SettingsPreferences;
 import com.android.tomatoapp.task.data.TaskSchedule;
 import com.android.tomatoapp.workprogram.data.WorkProgramDataHelper;
 import com.android.tomatoapp.workprogram.data.WorkProgramEntity;
+import com.android.tomatoapp.common.utils.AppClock;
 import com.android.tomatoapp.core.network.LocalDataManager;
 import com.google.android.material.card.MaterialCardView;
 import com.google.firebase.auth.FirebaseAuth;
@@ -98,6 +99,7 @@ public class Calculator extends BaseBottomNavActivity {
     private String dateSaved;    // For analytics/work program record (starting date)
     private WorkProgramDataHelper.CompletionStats completionStats;
     private WorkProgramEntity loadedProgram;
+    private String estimatedHarvestDate;
     private double plantsPlanted = 0;
     private double financeLossPct = 0;
     private double[] phaseBudgets = new double[5];
@@ -398,6 +400,15 @@ public class Calculator extends BaseBottomNavActivity {
         completionStats.phaseCompleted[0] = entity.completedTasks;
         applyRoomCompletionWarning(entity);
         showEstimatedHarvestDate(entity.sowingDate, entity.transplantDate);
+        if (entity.estimatedYieldKg > 0) {
+            double area = entity.areaSize > 0 ? entity.areaSize
+                    : (entity.estimatedYieldPerHa > 0 ? entity.estimatedYieldKg / entity.estimatedYieldPerHa : 0);
+            if (area > 0) {
+                updateHarvestPrediction(entity.estimatedYieldKg, area);
+            } else if (tvHarvestPredictionTotalYield != null) {
+                tvHarvestPredictionTotalYield.setText(String.format(Locale.getDefault(), "%.2f kg", entity.estimatedYieldKg));
+            }
+        }
         compute();
     }
 
@@ -1284,17 +1295,19 @@ public class Calculator extends BaseBottomNavActivity {
 
     /** Same timeline the Workprogram calendar uses: transplant = sowing/start + 25 days. */
     private void showEstimatedHarvestDate(String sowing, String transplant) {
-        if (tvHarvestPredictionDate == null) return;
         try {
             java.time.LocalDate start = java.time.LocalDate.parse(dateSaved);
             java.time.LocalDate transplantDay = transplant != null
                     ? java.time.LocalDate.parse(transplant)
                     : (sowing != null ? java.time.LocalDate.parse(sowing) : start).plusDays(25);
             java.time.LocalDate harvest = transplantDay.plusDays(maturityDays);
+            estimatedHarvestDate = harvest.toString();
+            if (tvHarvestPredictionDate == null) return;
             Date harvestDate = Date.from(harvest.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant());
             tvHarvestPredictionDate.setText(SettingsPreferences.getDateFormatInstance(this).format(harvestDate));
         } catch (Exception e) {
-            tvHarvestPredictionDate.setText("—");
+            estimatedHarvestDate = null;
+            if (tvHarvestPredictionDate != null) tvHarvestPredictionDate.setText("—");
         }
     }
     
@@ -1444,9 +1457,16 @@ public class Calculator extends BaseBottomNavActivity {
             return;
         }
         
+        double area = loadedProgram != null ? loadedProgram.areaSize : 0;
         Map<String, Object> updates = new HashMap<>();
         updates.put("projectedIncome", grossIncome);
         updates.put("projectedExpenses", totalExpenses);
+        updates.put("adjustedIncome", grossIncome);
+        updates.put("adjustedExpenses", totalExpenses);
+        updates.put("farmMetrics/estimatedYieldKg", totalHarvestKg);
+        updates.put("farmMetrics/estimatedYieldPerHa", area > 0 ? totalHarvestKg / area : 0);
+        updates.put("farmMetrics/estimatedHarvestDate", estimatedHarvestDate != null ? estimatedHarvestDate : "");
+        updates.put("farmMetrics/costPerKg", totalHarvestKg > 0 ? totalExpenses / totalHarvestKg : 0);
         updates.put("farmMetrics/awf", AWF);
         updates.put("farmMetrics/afp", AFP);
         updates.put("farmMetrics/marketValue", marketValue);
@@ -1458,15 +1478,14 @@ public class Calculator extends BaseBottomNavActivity {
         updates.put("phaseBudget5", phaseBudgets[4]);
 
         if (btnSaveToAnalytics != null) btnSaveToAnalytics.setEnabled(false);
+        boolean online = LocalDataManager.isOnline(this);
+        Toast.makeText(this, online ? "Saved to Analytics" : "Saved offline, will sync", Toast.LENGTH_SHORT).show();
+        setMetricsLocked(true);
 
         LocalDataManager.getInstance(this)
                 .updateProgramFields(currentUser.getUid(), programId, updates)
-                .addOnSuccessListener(aVoid -> {
-                    Toast.makeText(this, "Successfully saved to Analytics and Season Comparison", Toast.LENGTH_SHORT).show();
-                    setMetricsLocked(true);
-                })
                 .addOnFailureListener(e -> {
-                    Toast.makeText(this, "Failed to save to analytics: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                    Log.e(TAG, "Failed to save to analytics", e);
                     if (btnSaveToAnalytics != null) btnSaveToAnalytics.setEnabled(true);
                 });
     }
@@ -1508,11 +1527,21 @@ public class Calculator extends BaseBottomNavActivity {
                 updateHarvestDisplay();
                 
                 // Clear yield values (the estimated harvest date stays visible)
-                if (tvHarvestPredictionYieldPerHa != null) {
-                    tvHarvestPredictionYieldPerHa.setText("— kg/hectare");
-                }
-                if (tvHarvestPredictionTotalYield != null) {
-                    tvHarvestPredictionTotalYield.setText("— kg");
+                if (loadedProgram != null && loadedProgram.estimatedYieldKg > 0) {
+                    double savedArea = loadedProgram.areaSize > 0 ? loadedProgram.areaSize : 0;
+                    if (savedArea > 0) {
+                        updateHarvestPrediction(loadedProgram.estimatedYieldKg, savedArea);
+                    } else if (tvHarvestPredictionTotalYield != null) {
+                        tvHarvestPredictionTotalYield.setText(String.format(Locale.getDefault(),
+                                "%.2f kg", loadedProgram.estimatedYieldKg));
+                    }
+                } else {
+                    if (tvHarvestPredictionYieldPerHa != null) {
+                        tvHarvestPredictionYieldPerHa.setText("— kg/hectare");
+                    }
+                    if (tvHarvestPredictionTotalYield != null) {
+                        tvHarvestPredictionTotalYield.setText("— kg");
+                    }
                 }
             }
             
@@ -1618,7 +1647,7 @@ public class Calculator extends BaseBottomNavActivity {
 
     private int getCurrentPhase() {
         try {
-            LocalDate today = LocalDate.now();
+            LocalDate today = AppClock.today(this);
             return getPhaseForDate(today.toString());
         } catch (Exception e) {
             return 0;

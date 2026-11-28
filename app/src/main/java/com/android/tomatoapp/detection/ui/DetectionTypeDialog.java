@@ -54,6 +54,10 @@ public class DetectionTypeDialog extends Dialog {
         MaterialCardView btnFruit = findViewById(R.id.btnFruit);
         MaterialCardView btnLeaves = findViewById(R.id.btnLeaves);
         MaterialCardView btnPest = findViewById(R.id.btnPest);
+        // Pest scan stays in code. Hide the card until that model is brought back.
+        if (btnPest != null) {
+            btnPest.setVisibility(View.GONE);
+        }
         TextView txtTitle = findViewById(R.id.txtTitle);
         
         if (txtTitle != null) {

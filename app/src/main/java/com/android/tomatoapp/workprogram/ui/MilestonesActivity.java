@@ -14,11 +14,16 @@ import androidx.appcompat.app.AlertDialog;
 import com.android.tomatoapp.R;
 import com.android.tomatoapp.common.utils.AppClock;
 import com.android.tomatoapp.core.network.LocalDataManager;
+import com.android.tomatoapp.workprogram.data.WorkProgramEntity;
 import com.google.firebase.database.DataSnapshot;
+import com.google.firebase.database.DatabaseError;
+import com.google.firebase.database.ValueEventListener;
 import com.google.android.material.button.MaterialButton;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.database.DatabaseReference;
 import com.google.firebase.database.FirebaseDatabase;
+
+import androidx.annotation.NonNull;
 
 import java.time.LocalDate;
 import java.util.Calendar;
@@ -60,15 +65,36 @@ public class MilestonesActivity extends AppCompatActivity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         plantingDetailsButton.setLayoutParams(plantingDetailsParams);
         ((ViewGroup) stopButton.getParent()).addView(plantingDetailsButton);
-        reference.get().addOnSuccessListener(snapshot -> {
-            seeds = read(snapshot, "seedsConfirmedDate");
-            sowing = read(snapshot, "sowingDate");
-            transplant = read(snapshot, "transplantDate");
-            stop = read(snapshot, "stopDate");
-            plantCount = read(snapshot, "plantCount");
-            refreshLabels();
-        }).addOnFailureListener(error -> Toast.makeText(this,
-                "Could not load milestones: " + error.getMessage(), Toast.LENGTH_LONG).show());
+        new Thread(() -> {
+            WorkProgramEntity entity = LocalDataManager.getInstance(this).getWorkProgramById(programId);
+            if (entity == null) return;
+            runOnUiThread(() -> {
+                if (isFinishing()) return;
+                seeds = first(entity.seedsConfirmedDate, seeds);
+                sowing = first(entity.sowingDate, sowing);
+                transplant = first(entity.transplantDate, transplant);
+                stop = first(entity.stopDate, stop);
+                if (entity.plantCount > 0) plantCount = String.valueOf(entity.plantCount);
+                refreshLabels();
+            });
+        }).start();
+        reference.addListenerForSingleValueEvent(new ValueEventListener() {
+            @Override
+            public void onDataChange(@NonNull DataSnapshot snapshot) {
+                seeds = first(read(snapshot, "seedsConfirmedDate"), seeds);
+                sowing = first(read(snapshot, "sowingDate"), sowing);
+                transplant = first(read(snapshot, "transplantDate"), transplant);
+                stop = first(read(snapshot, "stopDate"), stop);
+                plantCount = first(read(snapshot, "plantCount"), plantCount);
+                refreshLabels();
+            }
+
+            @Override
+            public void onCancelled(@NonNull DatabaseError error) {
+                Toast.makeText(MilestonesActivity.this,
+                        "Could not load milestones: " + error.getMessage(), Toast.LENGTH_LONG).show();
+            }
+        });
         seedsButton.setOnClickListener(v -> pick("seedsConfirmedDate", seeds));
         sowingButton.setOnClickListener(v -> pick("sowingDate", sowing));
         transplantButton.setOnClickListener(v -> pick("transplantDate", transplant));
@@ -196,6 +222,10 @@ public class MilestonesActivity extends AppCompatActivity {
         }
         if ("stopDate".equals(field) && transplant == null) return reject("Record transplanting first.");
         return true;
+    }
+
+    private String first(String preferred, String fallback) {
+        return preferred != null && !preferred.trim().isEmpty() ? preferred : fallback;
     }
 
     private String read(DataSnapshot snapshot, String key) {

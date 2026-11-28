@@ -230,6 +230,10 @@ public class TaskSchedule {
         return tasks;
     }
 
+    /**
+     * Maturity-day buckets used by the legacy day list and by detection.
+     * Calendar phases go through {@link PhaseTimeline}; this overload does not invent dates.
+     */
     public static int getPhaseNumber(int maturityDays, int dayNumber) {
         if (dayNumber <= 0) return 1;
         int phaseDuration = Math.max(1, maturityDays / 5);
@@ -244,15 +248,7 @@ public class TaskSchedule {
     public static int getPhaseNumber(LocalDate plantingStart, LocalDate transplantDate,
                                      LocalDate stopDate, LocalDate date,
                                      LocalDate p3, LocalDate p4, LocalDate p5) {
-        if (plantingStart == null || date == null || date.isBefore(plantingStart)) return 0;
-        if (stopDate != null && date.isAfter(stopDate)) return 0;
-        if (transplantDate == null || date.isBefore(transplantDate)) return 1;
-        LocalDate phase3Start = p3 != null ? p3 : transplantDate.plusDays(28);
-        LocalDate phase4Start = p4 != null ? p4 : transplantDate.plusDays(56);
-        LocalDate phase5Start = p5 != null ? p5 : transplantDate.plusDays(84);
-        if (date.isBefore(phase3Start)) return 2;
-        if (date.isBefore(phase4Start)) return 3;
-        if (date.isBefore(phase5Start)) return 4;
-        return 5;
+        return new PhaseTimeline(plantingStart, null, transplantDate, p3, p4, p5, stopDate)
+                .phaseOf(date);
     }
 }

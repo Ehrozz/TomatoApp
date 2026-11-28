@@ -90,7 +90,7 @@
                             android:paddingEnd="8dp" />
                     </com.google.android.material.card.MaterialCardView>
 
-                    <!-- Result status tag (Healthy / Infected) -->
+                    <!-- Result status tag (Disease / Disorder / Healthy / Rotten) -->
                     <com.google.android.material.card.MaterialCardView
                         android:id="@+id/resultStatusTag"
                         android:layout_width="wrap_content"
@@ -104,7 +104,7 @@
                             android:id="@+id/resultStatusText"
                             android:layout_width="wrap_content"
                             android:layout_height="match_parent"
-                            android:text="⚠ Infected"
+                            android:text="Disease"
                             android:textColor="@color/tomato_red"
                             android:textSize="10sp"
                             android:textStyle="bold"

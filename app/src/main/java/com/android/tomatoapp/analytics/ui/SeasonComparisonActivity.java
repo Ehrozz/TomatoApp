@@ -228,8 +228,13 @@ public class SeasonComparisonActivity extends BaseBottomNavActivity {
                         "Adjusted Profit: ₱%,.2f (₱%,.2f/ha)", summary.getAdjustedProfit(), summary.getProfitPerArea()));
                 }
                 if (metric3 != null) {
-                    metric3.setText(String.format(Locale.getDefault(), 
-                        "Avg Yield: %.2f kg/ha", summary.getAverageYield()));
+                    if (summary.getAverageYield() > 0) {
+                        metric3.setText(String.format(Locale.getDefault(),
+                            "Avg Yield: %.2f kg/ha", summary.getAverageYield()));
+                    } else {
+                        metric3.setText(String.format(Locale.getDefault(),
+                            "Avg Yield: %.2f kg/ha (estimated)", summary.getAverageEstimatedYieldPerHa()));
+                    }
                 }
                 if (metric4 != null) {
                     metric4.setText(String.format(Locale.getDefault(), 

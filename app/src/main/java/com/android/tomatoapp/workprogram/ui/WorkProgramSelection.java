@@ -53,6 +53,7 @@ import com.android.tomatoapp.core.ui.BaseBottomNavActivity;
 import com.android.tomatoapp.financial.ui.DailyExpensesActivity;
 import com.android.tomatoapp.settings.data.SettingsPreferences;
 import com.android.tomatoapp.workprogram.data.WorkProgramEntity;
+import com.android.tomatoapp.workprogram.data.WorkProgramNodeMap;
 import com.android.tomatoapp.workprogram.data.IntakeAnswers;
 
 public class WorkProgramSelection extends BaseBottomNavActivity {
@@ -70,6 +71,7 @@ public class WorkProgramSelection extends BaseBottomNavActivity {
     private String currentSortOrder = "date_desc"; // Default: newest first
     private ValueEventListener programsListener;
     private boolean offlineToastShown = false;
+    private boolean programCreateInProgress = false;
 
 
     @Override
@@ -110,55 +112,15 @@ public class WorkProgramSelection extends BaseBottomNavActivity {
         programsListener = new ValueEventListener() {
             @Override
             public void onDataChange(@NonNull DataSnapshot snapshot) {
-                // Only update if online (to avoid conflicts with offline data)
-                if (LocalDataManager.isOnline(WorkProgramSelection.this)) {
-                    new Thread(() -> {
-                        java.util.Map<String, Integer> localRates = new java.util.HashMap<>();
-                        try {
-                            List<WorkProgramEntity> entities = LocalDataManager.getInstance(WorkProgramSelection.this).getWorkProgramsFromLocal(userId);
-                            for (WorkProgramEntity e : entities) {
-                                if (e != null && e.id != null) {
-                                    localRates.put(e.id, (int) Math.round(e.completionRate));
-                                }
-                            }
-                        } catch (Exception ignored) {}
-
-                        runOnUiThread(() -> {
-                            cultivarList.clear();
-                            for (DataSnapshot child : snapshot.getChildren()) {
-                                String programId = child.getKey();
-                                String cultivar = child.child("cultivarName").getValue(String.class);
-                                String startDate = child.child("startingDate").getValue(String.class);
-
-                                if (programId != null && cultivar != null && startDate != null) {
-                                    int completionRate = 0;
-                                    if (child.hasChild("completionRate")) {
-                                        Object val = child.child("completionRate").getValue();
-                                        if (val instanceof Number) {
-                                            completionRate = ((Number) val).intValue();
-                                        }
-                                    } else if (localRates.containsKey(programId)) {
-                                        Integer lr = localRates.get(programId);
-                                        if (lr != null) completionRate = lr;
-                                    }
-                                    cultivarList.add(new Cultivar(programId, cultivar, startDate,
-                                            CultivarImageHelper.getCultivarImageResource(cultivar), completionRate));
-                                }
-                            }
-                            updateUI();
-                            // Sync from Firebase to local to ensure consistency
-                            LocalDataManager.getInstance(WorkProgramSelection.this).syncWorkProgramsFromFirebase(userId);
-                        });
-                    }).start();
-                }
+                // The list is Room. This snapshot only pulls, including the disk cache while offline.
+                LocalDataManager.getInstance(WorkProgramSelection.this)
+                        .syncWorkProgramsFromFirebase(userId, () -> loadWorkProgramsFromLocal());
             }
 
             @Override
             public void onCancelled(@NonNull DatabaseError error) {
-                // If Firebase fails, try loading from local database
-                if (!LocalDataManager.isOnline(WorkProgramSelection.this)) {
-                    loadWorkProgramsFromLocal();
-                }
+                Log.e("WorkProgramSelection", "Program listener cancelled", error.toException());
+                loadWorkProgramsFromLocal();
             }
         };
         dbRef.addValueEventListener(programsListener);
@@ -181,6 +143,7 @@ public class WorkProgramSelection extends BaseBottomNavActivity {
     }
 
     private void showAddProgramChoice() {
+        AppClock.clearOverride(this); 
         new AlertDialog.Builder(this)
                 .setTitle("Add work program")
                 .setItems(new String[]{"Start new program", "Add ongoing planting"}, (dialog, which) -> {
@@ -281,6 +244,7 @@ public class WorkProgramSelection extends BaseBottomNavActivity {
         }
 
         btnSubmit.setOnClickListener(v -> {
+            if (programCreateInProgress) return;
             String cultivar = cultivarSpinner.getText() != null ? cultivarSpinner.getText().toString() : "";
             String areaStr = landAreaInput.getText() != null ? landAreaInput.getText().toString().trim() : "";
             String date = startDateInput.getText() != null ? startDateInput.getText().toString() : "";
@@ -297,7 +261,8 @@ public class WorkProgramSelection extends BaseBottomNavActivity {
             }
 
             if (!ongoing) {
-                saveNewWorkProgram(cultivar, area, date, cultivarsData, dialog, null, null);
+                btnSubmit.setEnabled(false);
+                saveNewWorkProgram(cultivar, area, date, dialog, null, null, btnSubmit);
                 return;
             }
             new WorkProgramIntakeDialog(this, cultivar, new WorkProgramIntakeDialog.Callback() {
@@ -316,8 +281,10 @@ public class WorkProgramSelection extends BaseBottomNavActivity {
                             .setMessage("We will place you in Phase " + evaluation.startPhase
                                     + ". Earlier tasks, milestones and progress will be marked done.")
                             .setNegativeButton("Cancel", null)
-                            .setPositiveButton("Continue", (summary, which) ->
-                                    saveNewWorkProgram(cultivar, area, date, cultivarsData, dialog, answers, evaluation))
+                            .setPositiveButton("Continue", (summary, which) -> {
+                                btnSubmit.setEnabled(false);
+                                saveNewWorkProgram(cultivar, area, date, dialog, answers, evaluation, btnSubmit);
+                            })
                             .show();
                 }
 
@@ -370,115 +337,148 @@ public class WorkProgramSelection extends BaseBottomNavActivity {
         }
     }
 
-    private void saveNewWorkProgram(String cultivar, double area, String startDate, String[][] cultivarsData,
+    private void saveNewWorkProgram(String cultivar, double area, String startDate,
                                     AlertDialog dialog,
                                     com.android.tomatoapp.workprogram.data.IntakeAnswers answers,
-                                    com.android.tomatoapp.workprogram.data.IntakeAnswers.Evaluation evaluation) {
-        if (dbRef == null || userId == null) return;
+                                    com.android.tomatoapp.workprogram.data.IntakeAnswers.Evaluation evaluation,
+                                    View createButton) {
+        if (programCreateInProgress) return;
+        if (dbRef == null || userId == null) {
+            if (createButton != null) createButton.setEnabled(true);
+            return;
+        }
+        programCreateInProgress = true;
+        if (createButton != null) createButton.setEnabled(false);
 
         String id = dbRef.push().getKey();
-        if (id == null) return;
-
-        int tempMaturity = 90;
-        for (String[] c : cultivarsData) {
-            if (c[0].equals(cultivar)) {
-                tempMaturity = Integer.parseInt(c[3]);
-                break;
-            }
+        if (id == null) {
+            programCreateInProgress = false;
+            if (createButton != null) createButton.setEnabled(true);
+            return;
         }
-        final int finalMaturity = tempMaturity;
+
         String plantingStartDate = (startDate == null || startDate.isEmpty())
         ? AppClock.today(this).toString()
         : startDate;
-        
-        // Prepare Firebase data
-        java.util.Map<String, Object> data = new java.util.HashMap<>();
-        data.put("cultivarName", cultivar);
-        data.put("startingDate", plantingStartDate);
-        data.put("areaSize", area);
-        data.put("projectedIncome", 0.0);
-        data.put("projectedExpenses", 0.0);
-        data.put("adjustedIncome", 0.0);
-        data.put("adjustedExpenses", 0.0);
         int startPhase = evaluation != null ? evaluation.startPhase : 1;
-        data.put("intakeStartPhase", startPhase);
-        if (answers != null) {
-            data.put("intake", answers.toMap(startPhase));
-        }
-
-        if (answers != null) {
-            if (!answers.seedsConfirmedDate.isEmpty()) data.put("seedsConfirmedDate", answers.seedsConfirmedDate);
-            if (!answers.sowingDate.isEmpty()) data.put("sowingDate", answers.sowingDate);
-            if (!answers.transplantDate.isEmpty()) data.put("transplantDate", answers.transplantDate);
-            if (!answers.stopDate.isEmpty()) data.put("stopDate", answers.stopDate);
-            data.put("plantingStartDate", plantingStartDate);
-            data.put("placementDate", AppClock.today(WorkProgramSelection.this).toString());
-            data.put("placementStartPhase", startPhase);
-            data.put("placement", new java.util.HashMap<String, Object>() {{
-                put("answers", answers.toMap(startPhase));
-                put("startPhase", startPhase);
-                put("createdAt", System.currentTimeMillis());
-                put("placementDate", AppClock.today(WorkProgramSelection.this).toString());
-            }});
-            data.put("placementSource", "onboarding");
-            if (answers.plantCount != null && !answers.plantCount.isEmpty()) {
-                try {
-                    data.put("plantCount", Long.parseLong(answers.plantCount));
-                } catch (NumberFormatException ignored) {
-                }
+        String today = AppClock.today(this).toString();
+        java.util.Map<String, Object> intake = answers == null ? null : answers.toMap(startPhase);
+        Long plantCount = null;
+        if (answers != null && answers.plantCount != null && !answers.plantCount.isEmpty()) {
+            try {
+                plantCount = Long.parseLong(answers.plantCount);
+            } catch (NumberFormatException ignored) {
             }
         }
+        long createdAt = System.currentTimeMillis();
 
-        // Calculate phases JSON
+        WorkProgramNodeMap.Input input = new WorkProgramNodeMap.Input();
+        input.cultivarName = cultivar;
+        input.startingDate = plantingStartDate;
+        input.areaSize = area;
+        input.intakeStartPhase = startPhase;
+        input.intake = intake;
+        input.plantingStartDate = plantingStartDate;
+        input.includePlacement = answers != null;
+        input.placementDate = today;
+        input.placementSource = "onboarding";
+        input.placementCreatedAt = createdAt;
+        input.plantCount = plantCount;
+        if (answers != null) {
+            input.seedsConfirmedDate = answers.seedsConfirmedDate;
+            input.sowingDate = answers.sowingDate;
+            input.transplantDate = answers.transplantDate;
+            input.stopDate = answers.stopDate;
+            com.android.tomatoapp.task.data.PhaseBackfill.Estimate estimate =
+                    com.android.tomatoapp.task.data.PhaseBackfill.intakeEstimate(
+                            parseDateOrNull(answers.transplantDate),
+                            parseDateOrNull(today), startPhase);
+            if (estimate.phase3 != null && intake != null) {
+                input.phase3Date = estimate.phase3.toString();
+                intake.put("phase3DateEstimated", true);
+            }
+            if (estimate.phase4 != null && intake != null) {
+                input.phase4Date = estimate.phase4.toString();
+                intake.put("phase4DateEstimated", true);
+            }
+            if (estimate.phase5 != null && intake != null) {
+                input.phase5Date = estimate.phase5.toString();
+                intake.put("phase5DateEstimated", true);
+            }
+        }
+        java.util.Map<String, Object> data = WorkProgramNodeMap.build(input);
+
         String phasesJson = com.android.tomatoapp.workprogram.data.WorkProgramDataHelper.calculatePhasesJson(cultivar, plantingStartDate);
-
-        // Local Entity
         WorkProgramEntity entity = new WorkProgramEntity(
                 id, userId, cultivar, area, plantingStartDate, phasesJson, null,
                 0.0, 0.0, 0.0, 0.0,
                 0.0, 0.0, 0.0, 0.0, 0.0,
                 0, 0, 0, 0, 0.0
         );
-        
+        entity.intakeStartPhase = startPhase;
         if (answers != null) {
             entity.seedsConfirmedDate = answers.seedsConfirmedDate;
             entity.sowingDate = answers.sowingDate;
             entity.transplantDate = answers.transplantDate;
             entity.stopDate = answers.stopDate;
-
-            try {
-                entity.plantCount = Integer.parseInt(answers.plantCount);
-            } catch (NumberFormatException ignored) {
-            }
+            entity.phase3Date = input.phase3Date;
+            entity.phase4Date = input.phase4Date;
+            entity.phase5Date = input.phase5Date;
+            entity.placementDate = today;
+            if (plantCount != null) entity.plantCount = plantCount.intValue();
         }
+        java.util.Map<String, Object> placement = null;
+        Object placementValue = data.get("placement");
+        if (placementValue instanceof java.util.Map) {
+            @SuppressWarnings("unchecked")
+            java.util.Map<String, Object> cast = (java.util.Map<String, Object>) placementValue;
+            placement = cast;
+        }
+        entity.extraJson = LocalDataManager.buildExtraJson(
+                intake, placement, answers == null ? null : "onboarding", plantingStartDate);
 
-        LocalDataManager.getInstance(this).saveWorkProgramToLocal(entity, "CREATE");
-        LocalDataManager.getInstance(this).processSyncQueue(this, userId);
-
-        dbRef.child(id).setValue(data).addOnSuccessListener(aVoid -> {
-            PlacementDebugDump.log(id, plantingStartDate,
-                    answers == null ? null : answers.seedsConfirmedDate,
-                    answers == null ? null : answers.sowingDate,
-                    answers == null ? null : answers.transplantDate,
-                    answers == null ? null : answers.stopDate,
-                    startPhase, answers == null ? null : answers.toMap(startPhase),
-                    cultivar, area, AppClock.today(this));
-            Toast.makeText(this, "Program starts at Phase " + startPhase, Toast.LENGTH_SHORT).show();
-            com.android.tomatoapp.weather.data.WeatherDataCollector.collectWeatherForProgram(this, id, plantingStartDate);
-            dialog.dismiss();
-            Intent openProgram = new Intent(this, Workprogram.class);
-            openProgram.putExtra("programId", id);
-            if (evaluation != null && evaluation.catchUpPhases != null
-                    && !evaluation.catchUpPhases.isEmpty()) {
-                openProgram.putIntegerArrayListExtra("catchUpQueue",
-                        new ArrayList<>(evaluation.catchUpPhases));
-                openProgram.putExtra("catchUpExpenseDate",
-                        catchUpExpenseDate(plantingStartDate, answers, evaluation));
+        final String programId = id;
+        LocalDataManager.getInstance(this).createProgram(entity, data, new LocalDataManager.LocalWriteCallback() {
+            @Override
+            public void onSuccess() {
+                PlacementDebugDump.log(programId, plantingStartDate,
+                        answers == null ? null : answers.seedsConfirmedDate,
+                        answers == null ? null : answers.sowingDate,
+                        answers == null ? null : answers.transplantDate,
+                        answers == null ? null : answers.stopDate,
+                        startPhase, intake, cultivar, area, AppClock.today(WorkProgramSelection.this));
+                if (LocalDataManager.isOnline(WorkProgramSelection.this)) {
+                    Toast.makeText(WorkProgramSelection.this,
+                            "Program starts at Phase " + startPhase, Toast.LENGTH_SHORT).show();
+                } else {
+                    Toast.makeText(WorkProgramSelection.this,
+                            "Saved. Will sync when online", Toast.LENGTH_SHORT).show();
+                }
+                LocalDataManager.getInstance(WorkProgramSelection.this)
+                        .collectWeatherOrDefer(WorkProgramSelection.this, programId, plantingStartDate);
+                dialog.dismiss();
+                Intent openProgram = new Intent(WorkProgramSelection.this, Workprogram.class);
+                openProgram.putExtra("programId", programId);
+                openProgram.putExtra("cultivar", cultivar);
+                openProgram.putExtra("startDate", plantingStartDate);
+                if (evaluation != null && evaluation.catchUpPhases != null
+                        && !evaluation.catchUpPhases.isEmpty()) {
+                    openProgram.putIntegerArrayListExtra("catchUpQueue",
+                            new ArrayList<>(evaluation.catchUpPhases));
+                    openProgram.putExtra("catchUpExpenseDate",
+                            catchUpExpenseDate(plantingStartDate, answers, evaluation));
+                }
+                startActivity(openProgram);
+                programCreateInProgress = false;
             }
-            startActivity(openProgram);
-        }).addOnFailureListener(e -> {
-            Toast.makeText(this, "Saved locally. Will sync when online.", Toast.LENGTH_SHORT).show();
-            dialog.dismiss();
+
+            @Override
+            public void onFailure(Exception error) {
+                programCreateInProgress = false;
+                if (createButton != null) createButton.setEnabled(true);
+                Toast.makeText(WorkProgramSelection.this,
+                        "Could not save the work program on this device.", Toast.LENGTH_LONG).show();
+            }
         });
     }
 
@@ -557,76 +557,26 @@ public class WorkProgramSelection extends BaseBottomNavActivity {
     protected void onResume() {
         super.onResume();
         
-        // When resuming, check if we're online and sync
-        if (LocalDataManager.isOnline(this)) {
-            // Upload any queued offline changes (work programs, locations, etc.)
+        if (userId != null) {
             LocalDataManager.getInstance(this).processSyncQueue(this, userId);
-            // Also sync from Firebase to local (to get any updates)
-            LocalDataManager.getInstance(this).syncWorkProgramsFromFirebase(userId);
-            android.content.SharedPreferences sp = getSharedPreferences("weather_sync", MODE_PRIVATE);
-            String todayKey = AppClock.today(this).toString();
-            if (!todayKey.equals(sp.getString("last", null))) {
-                sp.edit().putString("last", todayKey).apply();
-                com.android.tomatoapp.weather.data.WeatherDataCollector.updateWeatherForAllActivePrograms(getApplicationContext());
+            if (LocalDataManager.isOnline(this)) {
+                android.content.SharedPreferences sp = getSharedPreferences("weather_sync", MODE_PRIVATE);
+                String todayKey = AppClock.today(this).toString();
+                if (!todayKey.equals(sp.getString("last", null))) {
+                    sp.edit().putString("last", todayKey).apply();
+                    com.android.tomatoapp.weather.data.WeatherDataCollector.updateWeatherForAllActivePrograms(getApplicationContext());
+                }
             }
         }
-        // Reload to show latest progress rates and data
+        // Room first. The pull inside loadWorkPrograms refreshes that list when a snapshot arrives.
         loadWorkPrograms();
     }
 
     private void loadWorkPrograms() {
-        if (LocalDataManager.isOnline(this)) {
-            // Try Firebase first if online
-            dbRef.addListenerForSingleValueEvent(new ValueEventListener() {
-                @Override
-                public void onDataChange(@NonNull DataSnapshot snapshot) {
-                    new Thread(() -> {
-                        java.util.Map<String, Integer> localRates = new java.util.HashMap<>();
-                        try {
-                            List<WorkProgramEntity> entities = LocalDataManager.getInstance(WorkProgramSelection.this).getWorkProgramsFromLocal(userId);
-                            for (WorkProgramEntity e : entities) {
-                                if (e != null && e.id != null) {
-                                    localRates.put(e.id, (int) Math.round(e.completionRate));
-                                }
-                            }
-                        } catch (Exception ignored) {}
-
-                        runOnUiThread(() -> {
-                            cultivarList.clear();
-                            for (DataSnapshot child : snapshot.getChildren()) {
-                                String programId = child.getKey();
-                                String cultivar = child.child("cultivarName").getValue(String.class);
-                                String startDate = child.child("startingDate").getValue(String.class);
-
-                                if (programId != null && cultivar != null && startDate != null) {
-                                    int completionRate = 0;
-                                    if (child.hasChild("completionRate")) {
-                                        Object val = child.child("completionRate").getValue();
-                                        if (val instanceof Number) {
-                                            completionRate = ((Number) val).intValue();
-                                        }
-                                    } else if (localRates.containsKey(programId)) {
-                                        Integer lr = localRates.get(programId);
-                                        if (lr != null) completionRate = lr;
-                                    }
-                                    cultivarList.add(new Cultivar(programId, cultivar, startDate,
-                                            CultivarImageHelper.getCultivarImageResource(cultivar), completionRate));
-                                }
-                            }
-                            updateUI();
-                        });
-                    }).start();
-                }
-
-                @Override
-                public void onCancelled(@NonNull DatabaseError error) {
-                    // Fallback to local database
-                    loadWorkProgramsFromLocal();
-                }
-            });
-        } else {
-            // Offline - load from local database
-            loadWorkProgramsFromLocal();
+        loadWorkProgramsFromLocal();
+        if (userId != null) {
+            LocalDataManager.getInstance(this)
+                    .syncWorkProgramsFromFirebase(userId, this::loadWorkProgramsFromLocal);
         }
     }
 
@@ -889,31 +839,24 @@ public class WorkProgramSelection extends BaseBottomNavActivity {
         
         private void deleteWorkProgram(String programId, int position) {
             WorkProgramSelection activity = WorkProgramSelection.this;
-            if (activity.dbRef == null || programId == null) return;
-            
-            LocalDataManager.getInstance(activity).deleteWorkProgramLocally(activity.userId, programId);
-            LocalDataManager.getInstance(activity).processSyncQueue(activity, activity.userId);
+            if (activity.dbRef == null || programId == null || activity.userId == null) return;
 
-            // Delete from Firebase
+            LocalDataManager.getInstance(activity).deleteWorkProgramLocally(activity.userId, programId);
+            // Cascade immediately. Firebase persistence keeps these until the server acks.
             activity.dbRef.child(programId).removeValue()
-                    .addOnSuccessListener(aVoid -> {
-                        // Also delete associated routine logs
-                        DatabaseReference routineLogsRef = FirebaseDatabase.getInstance()
-                                .getReference("users")
-                                .child(activity.userId)
-                                .child("routineLogs")
-                                .child(programId);
-                        routineLogsRef.removeValue();
-                        FirebaseDatabase.getInstance().getReference("users")
-                                .child(activity.userId).child("plantMonitoring").child(programId).removeValue();
-                        FirebaseDatabase.getInstance().getReference("users")
-                                .child(activity.userId).child("detectionLogs").child(programId).removeValue();
-                        
-                        Toast.makeText(activity, "Work program deleted", Toast.LENGTH_SHORT).show();
-                    })
-                    .addOnFailureListener(e -> {
-                        Toast.makeText(activity, "Failed to delete: " + e.getMessage(), Toast.LENGTH_SHORT).show();
-            });
+                    .addOnSuccessListener(unused -> Log.d("WorkProgramSelection", "Deleted program node " + programId))
+                    .addOnFailureListener(error -> Log.e("WorkProgramSelection", "Program delete failed " + programId, error));
+            DatabaseReference userRef = FirebaseDatabase.getInstance().getReference("users").child(activity.userId);
+            userRef.child("routineLogs").child(programId).removeValue();
+            userRef.child("plantMonitoring").child(programId).removeValue();
+            userRef.child("detectionLogs").child(programId).removeValue();
+            Log.d("WorkProgramSelection", "Delete fired for " + programId);
+
+            if (position >= 0 && position < items.size()) {
+                items.remove(position);
+            }
+            activity.updateUI();
+            Toast.makeText(activity, "Work program deleted", Toast.LENGTH_SHORT).show();
         }
 
 

@@ -15,7 +15,7 @@ plugins {
  */
 val versionMajor = 2
 val versionMinor = 0
-val versionPatch = 2
+val versionPatch = 3
 
 fun Project.buildNumberOrNull(): Int? {
     val fromEnv = System.getenv("BUILD_NUMBER")?.trim()?.takeIf { it.isNotEmpty() }
@@ -37,6 +37,10 @@ android {
         versionCode = (baseSemVerCode * 1000) + buildNumber
 
         versionName = "${versionMajor}.${versionMinor}.${versionPatch}"
+
+        androidResources {
+            noCompress += "tflite"
+        }
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -133,6 +137,7 @@ dependencies {
     implementation(libs.credentials.play.services.auth)
     implementation(libs.googleid)
     testImplementation(libs.junit)
+    testImplementation("org.robolectric:robolectric:4.14.1")
     androidTestImplementation(libs.ext.junit)
     androidTestImplementation(libs.espresso.core)
     implementation("com.prolificinteractive:material-calendarview:1.4.3")
@@ -153,6 +158,10 @@ dependencies {
 
     // Location services for fetching device location (weather)
     implementation("com.google.android.gms:play-services-location:21.3.0")
+
+    // ML Kit subject segmentation for the in-memory ROI. Requires API 24+; minSdk is 26.
+    // https://developers.google.com/ml-kit/vision/subject-segmentation/android
+    implementation("com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1")
 
     // Room (for local WorkProgram storage)
     implementation("androidx.room:room-runtime:2.6.1")

@@ -70,10 +70,10 @@ import com.android.tomatoapp.task.data.TaskEntity;
 import com.android.tomatoapp.task.data.TaskModel;
 import com.android.tomatoapp.task.data.TomatoWorkProgramScheduler;
 import com.android.tomatoapp.task.ui.DailyTask;
-import com.android.tomatoapp.weather.data.WeatherDataCollector;
 import com.android.tomatoapp.workprogram.data.IntakeAnswers;
 import com.android.tomatoapp.workprogram.data.WorkProgramDataHelper;
 import com.android.tomatoapp.workprogram.data.WorkProgramEntity;
+import com.android.tomatoapp.workprogram.data.WorkProgramNodeMap;
 import com.android.tomatoapp.workprogram.data.ProgressCalculator;
 import com.android.tomatoapp.workprogram.data.ProgramHistory;
 import com.android.tomatoapp.financial.data.DailyExpenseMath;
@@ -82,6 +82,7 @@ public class Workprogram extends BaseBottomNavActivity {
 
     private static final String TAG = "Workprogram";
     private static final int DAILY_TASK_REQUEST = 4101;
+    private static final boolean UNLOCK_ALL_DATES = true;
 
     private View cultivarCard;
     private Spinner cultivarSpinner;
@@ -137,6 +138,7 @@ public class Workprogram extends BaseBottomNavActivity {
     private String placementDate;
     private double farmAreaHectares = 1.0;
     private boolean calendarPositioned = false;
+    private boolean programCreateInProgress = false;
 
     private DatabaseReference dbRef;
     private DatabaseReference logsRef;
@@ -324,6 +326,7 @@ public class Workprogram extends BaseBottomNavActivity {
             }
 
             if (btnSubmitForm != null) btnSubmitForm.setOnClickListener(v -> {
+                if (programCreateInProgress) return;
                 if (cultivarSpinner == null || landAreaInput == null || selectedDate == null) {
                     Toast.makeText(this, "Setup error: form inputs not available", Toast.LENGTH_SHORT).show();
                     return;
@@ -351,6 +354,7 @@ public class Workprogram extends BaseBottomNavActivity {
                     return;
                 }
 
+                if (btnSubmitForm != null) btnSubmitForm.setEnabled(false);
                 saveNewWorkProgramWithIntake(selectedCultivar, areaSizeValue, selectedDate, null, null);
             });
         }
@@ -359,8 +363,14 @@ public class Workprogram extends BaseBottomNavActivity {
     private void saveNewWorkProgramWithIntake(String cultivar, double areaSizeValue, String startDate,
                                               IntakeAnswers answers,
                                               IntakeAnswers.Evaluation evaluation) {
+        if (programCreateInProgress) return;
+        programCreateInProgress = true;
+        if (btnSubmitForm != null) btnSubmitForm.setEnabled(false);
+
         String id = dbRef.push().getKey();
         if (id == null) {
+            programCreateInProgress = false;
+            if (btnSubmitForm != null) btnSubmitForm.setEnabled(true);
             Toast.makeText(this, "Error generating ID", Toast.LENGTH_SHORT).show();
             return;
         }
@@ -368,91 +378,91 @@ public class Workprogram extends BaseBottomNavActivity {
 
         int startPhase = evaluation != null ? evaluation.startPhase : 1;
         intakeStartPhase = startPhase;
-
-        // Prepare data map with correct field names that match WorkProgramEntity structure
-        java.util.Map<String, Object> programData = new java.util.HashMap<>();
-        programData.put("cultivarName", cultivar);
         String plantingStartDate = answers == null
                 ? (startDate == null || startDate.isEmpty() ? AppClock.today(this).toString() : startDate)
                 : earliestDate(AppClock.today(this).toString(), answers.seedsConfirmedDate, answers.sowingDate);
-        programData.put("startingDate", plantingStartDate);
-        programData.put("areaSize", areaSizeValue);
-        programData.put("projectedIncome", 0.0);
-        programData.put("projectedExpenses", 0.0);
-        programData.put("adjustedIncome", 0.0);
-        programData.put("adjustedExpenses", 0.0);
-        programData.put("detectionHistories", new java.util.HashMap<String, Object>());
-        programData.put("intakeStartPhase", startPhase);
-        if (answers != null) {
-            programData.put("intake", answers.toMap(startPhase));
-        }
+        String today = AppClock.today(this).toString();
+        java.util.Map<String, Object> intake = answers == null ? null : answers.toMap(startPhase);
+        long createdAt = System.currentTimeMillis();
 
+        WorkProgramNodeMap.Input input = new WorkProgramNodeMap.Input();
+        input.cultivarName = cultivar;
+        input.startingDate = plantingStartDate;
+        input.areaSize = areaSizeValue;
+        input.intakeStartPhase = startPhase;
+        input.intake = intake;
+        input.plantingStartDate = plantingStartDate;
+        input.includePlacement = answers != null;
+        input.placementDate = today;
+        input.placementSource = "onboarding";
+        input.placementCreatedAt = createdAt;
+        input.detectionHistories = new java.util.HashMap<>();
         if (answers != null) {
-            if (!answers.seedsConfirmedDate.isEmpty()) programData.put("seedsConfirmedDate", answers.seedsConfirmedDate);
-            if (!answers.sowingDate.isEmpty()) programData.put("sowingDate", answers.sowingDate);
-            if (!answers.transplantDate.isEmpty()) programData.put("transplantDate", answers.transplantDate);
-            if (!answers.stopDate.isEmpty()) programData.put("stopDate", answers.stopDate);
-            java.util.Map<String, Object> placement = new java.util.HashMap<>();
-            placement.put("placementDate", AppClock.today(this).toString());
-            placement.put("startPhase", startPhase);
-            placement.put("createdAt", System.currentTimeMillis());
-            programData.put("placement", placement);
+            input.seedsConfirmedDate = answers.seedsConfirmedDate;
+            input.sowingDate = answers.sowingDate;
+            input.transplantDate = answers.transplantDate;
+            input.stopDate = answers.stopDate;
         }
+        java.util.Map<String, Object> programData = WorkProgramNodeMap.build(input);
         farmAreaHectares = areaSizeValue;
-        
-        // Calculate phases JSON for local storage
+
         String phasesJson = WorkProgramDataHelper.calculatePhasesJson(cultivar, plantingStartDate);
-        
-        // Create WorkProgramEntity for local database
         WorkProgramEntity localEntity = new WorkProgramEntity(
-                id,
-                userId,
-                cultivar,
-                areaSizeValue,
-                plantingStartDate,
-                phasesJson,
-                null, // detectionHistoriesJson
-                0.0, // projectedIncome
-                0.0, // projectedExpenses
-                0.0, // adjustedIncome
-                0.0, // adjustedExpenses
-                0.0, 0.0, 0.0, 0.0, 0.0, // phase completions
-                0, 0, 0, 0, 0.0 // task metrics
+                id, userId, cultivar, areaSizeValue, plantingStartDate, phasesJson, null,
+                0.0, 0.0, 0.0, 0.0,
+                0.0, 0.0, 0.0, 0.0, 0.0,
+                0, 0, 0, 0, 0.0
         );
-        
-        // Save to local database immediately (works offline)
-        LocalDataManager.getInstance(Workprogram.this).saveWorkProgramToLocal(localEntity, "CREATE");
-        
-        // Save all data at once to Firebase (will queue if offline)
-        DatabaseReference programRef = dbRef.child(id);
-        programRef.setValue(programData).addOnSuccessListener(unused -> {
-            PlacementDebugDump.log(id, startDate, null, null, null, null,
-                    startPhase, cultivar, areaSizeValue, AppClock.today(this));
-            Toast.makeText(this, "Work Program saved! Starts at Phase " + startPhase, Toast.LENGTH_LONG).show();
+        localEntity.intakeStartPhase = startPhase;
+        if (answers != null) {
+            localEntity.seedsConfirmedDate = answers.seedsConfirmedDate;
+            localEntity.sowingDate = answers.sowingDate;
+            localEntity.transplantDate = answers.transplantDate;
+            localEntity.stopDate = answers.stopDate;
+            localEntity.placementDate = today;
+        }
+        java.util.Map<String, Object> placement = null;
+        Object placementValue = programData.get("placement");
+        if (placementValue instanceof java.util.Map) {
+            @SuppressWarnings("unchecked")
+            java.util.Map<String, Object> cast = (java.util.Map<String, Object>) placementValue;
+            placement = cast;
+        }
+        localEntity.extraJson = LocalDataManager.buildExtraJson(
+                intake, placement, answers == null ? null : "onboarding", plantingStartDate);
 
-            // Sync from Firebase to local (to ensure consistency, handles online case)
-            if (LocalDataManager.isOnline(Workprogram.this)) {
-                LocalDataManager.getInstance(Workprogram.this).syncWorkProgramsFromFirebase(userId);
-            }
+        LocalDataManager.getInstance(this).createProgram(localEntity, programData,
+                new LocalDataManager.LocalWriteCallback() {
+                    @Override
+                    public void onSuccess() {
+                        PlacementDebugDump.log(id, plantingStartDate, null, null, null, null,
+                                startPhase, cultivar, areaSizeValue, AppClock.today(Workprogram.this));
+                        if (LocalDataManager.isOnline(Workprogram.this)) {
+                            Toast.makeText(Workprogram.this,
+                                    "Work Program saved! Starts at Phase " + startPhase, Toast.LENGTH_LONG).show();
+                        } else {
+                            Toast.makeText(Workprogram.this,
+                                    "Saved. Will sync when online", Toast.LENGTH_LONG).show();
+                        }
+                        LocalDataManager.getInstance(Workprogram.this)
+                                .collectWeatherOrDefer(Workprogram.this, id, plantingStartDate);
+                        if (cultivarCard != null) cultivarCard.setVisibility(View.GONE);
+                        Intent openProgram = new Intent(Workprogram.this, Workprogram.class);
+                        openProgram.putExtra("programId", id);
+                        openProgram.putExtra("cultivar", cultivar);
+                        openProgram.putExtra("startDate", plantingStartDate);
+                        startActivity(openProgram);
+                        finish();
+                    }
 
-            // Initialize weather data collection for this program
-            initializeWeatherDataCollection(programId, startDate, cultivar);
-
-            Intent openProgram = new Intent(Workprogram.this, Workprogram.class);
-            openProgram.putExtra("programId", id);
-            startActivity(openProgram);
-            finish();
-
-        }).addOnFailureListener(e -> {
-            if (LocalDataManager.isOnline(this)) {
-                Toast.makeText(this, "Failed to save to Firebase: " + e.getMessage(), Toast.LENGTH_LONG).show();
-            } else {
-                Toast.makeText(this, "Work Program saved locally. Will sync when online.", Toast.LENGTH_LONG).show();
-            }
-            showCatchUpExpensesDialog(id, cultivar, startDate, evaluation);
-        });
-
-        cultivarCard.setVisibility(View.GONE);
+                    @Override
+                    public void onFailure(Exception error) {
+                        programCreateInProgress = false;
+                        if (btnSubmitForm != null) btnSubmitForm.setEnabled(true);
+                        Toast.makeText(Workprogram.this,
+                                "Could not save the work program on this device.", Toast.LENGTH_LONG).show();
+                    }
+                });
     }
 
     private void showCatchUpExpensesDialog(String programId, String cultivar, String startDate,
@@ -540,13 +550,16 @@ public class Workprogram extends BaseBottomNavActivity {
         if (programStartDate == null || programStartDate.isEmpty()) return;
         try {
             java.time.LocalDate start = java.time.LocalDate.parse(programStartDate);
-            java.time.LocalDate transplant = ProgramHistory.effectiveTransplantDate(
-                    transplantDate == null ? null : java.time.LocalDate.parse(transplantDate),
-                    parseLocalDate(placementDate), intakeStartPhase);
+            java.time.LocalDate transplant = parseLocalDate(transplantDate);
             java.time.LocalDate stop = stopDate == null ? null : java.time.LocalDate.parse(stopDate);
             java.time.LocalDate p3 = parseLocalDate(phase3Date);
             java.time.LocalDate p4 = parseLocalDate(phase4Date);
             java.time.LocalDate p5 = parseLocalDate(phase5Date);
+            java.time.LocalDate sowing = parseLocalDate(sowingDate);
+            com.android.tomatoapp.task.data.PhaseTimeline timeline =
+                    new com.android.tomatoapp.task.data.PhaseTimeline(
+                            start, sowing, transplant, p3, p4, p5, stop);
+            java.time.LocalDate today = appTodayLocal();
 
             HashSet<CalendarDay> phase1 = new HashSet<>();
             HashSet<CalendarDay> phase2 = new HashSet<>();
@@ -554,41 +567,25 @@ public class Workprogram extends BaseBottomNavActivity {
             HashSet<CalendarDay> phase4 = new HashSet<>();
             HashSet<CalendarDay> phase5 = new HashSet<>();
 
-            java.time.LocalDate end = stop != null ? stop : start.plusDays(365);
-            if (transplant == null) {
-                // No transplant yet: color Phase 1 only, up to the expected transplant date
-                java.time.LocalDate base = sowingDate == null
-                        ? start : java.time.LocalDate.parse(sowingDate);
-                java.time.LocalDate expected = base.plusDays(sowingDate == null ? 30 : 25);
-                if (expected.isBefore(end)) end = expected;
-            } else {
-                java.time.LocalDate p5Start = p5 != null ? p5 : transplant.plusDays(84);
-                java.time.LocalDate limit = stop != null ? stop : p5Start.plusDays(28);
-                if (limit.isBefore(end)) end = limit;
+            int maxPhase = 0;
+            for (int phase = 1; phase <= 5; phase++) {
+                if (timeline.startOf(phase) != null) maxPhase = phase;
             }
-
-            int maxPhase = 1;
-            if (stop != null) maxPhase = 5;
-            else if (transplant != null) {
-                maxPhase = 2;
-                if (p3 != null) maxPhase = 3;
-                if (p3 != null && p4 != null) maxPhase = 4;
-                if (p3 != null && p4 != null && p5 != null) maxPhase = 5;
-            }
-            maxPhase = Math.max(maxPhase, intakeStartPhase);
-
-            for (java.time.LocalDate current = start; !current.isAfter(end); current = current.plusDays(1)) {
-                int phase = com.android.tomatoapp.task.data.TaskSchedule.getPhaseNumber(
-                        start, transplant, stop, current, p3, p4, p5);
-                CalendarDay currentDate = CalendarDay.from(current.getYear(),
-                        current.getMonthValue() - 1, current.getDayOfMonth());
-                if (phase > maxPhase) continue;
+            for (int phase = 1; phase <= maxPhase; phase++) {
+                java.time.LocalDate from = timeline.startOf(phase);
+                java.time.LocalDate to = timeline.displayEnd(phase, today);
+                if (from == null || to == null) continue;
+                HashSet<CalendarDay> bucket;
                 switch (phase) {
-                    case 1: phase1.add(currentDate); break;
-                    case 2: phase2.add(currentDate); break;
-                    case 3: phase3.add(currentDate); break;
-                    case 4: phase4.add(currentDate); break;
-                    case 5: phase5.add(currentDate); break;
+                    case 1: bucket = phase1; break;
+                    case 2: bucket = phase2; break;
+                    case 3: bucket = phase3; break;
+                    case 4: bucket = phase4; break;
+                    default: bucket = phase5; break;
+                }
+                for (java.time.LocalDate current = from; !current.isAfter(to); current = current.plusDays(1)) {
+                    bucket.add(CalendarDay.from(current.getYear(),
+                            current.getMonthValue() - 1, current.getDayOfMonth()));
                 }
             }
 
@@ -864,16 +861,21 @@ public class Workprogram extends BaseBottomNavActivity {
 
     private void updateTaskWarningBanner() {
         if (taskWarningBanner == null) return;
+        String transplantNote = transplantTomorrowNote();
         int missedCount = missedDates.size();
         int skippedCount = skippedDates.size();
-        if (missedCount == 0 && skippedCount == 0) {
+        if (missedCount == 0 && skippedCount == 0 && transplantNote == null) {
             taskWarningBanner.setVisibility(View.GONE);
             return;
         }
-        String text = missedCount + " missed, " + skippedCount + " skipped";
-        String hint = buildPhaseCatchUpHint();
-        if (hint != null && !hint.isEmpty()) {
-            text = text + "\n" + hint;
+        String text = transplantNote == null ? "" : transplantNote;
+        if (missedCount > 0 || skippedCount > 0) {
+            String counts = missedCount + " missed, " + skippedCount + " skipped";
+            String hint = buildPhaseCatchUpHint();
+            if (hint != null && !hint.isEmpty()) {
+                counts = counts + "\n" + hint;
+            }
+            text = text.isEmpty() ? counts : text + "\n" + counts;
         }
         taskWarningBanner.setText(text);
         taskWarningBanner.setVisibility(View.VISIBLE);
@@ -884,6 +886,13 @@ public class Workprogram extends BaseBottomNavActivity {
                 calendarView.setCurrentDate(target);
             }
         });
+    }
+
+    /** Shown when transplanting was confirmed for the day after AppClock today. */
+    private String transplantTomorrowNote() {
+        java.time.LocalDate transplant = parseLocalDate(transplantDate);
+        if (transplant == null || !transplant.equals(appTodayLocal().plusDays(1))) return null;
+        return "Seedlings are ready. Tomorrow's tasks include transplanting (" + transplant + ").";
     }
 
     private String buildPhaseCatchUpHint() {
@@ -898,10 +907,11 @@ public class Workprogram extends BaseBottomNavActivity {
         Date targetDate = target.getDate();
         java.time.LocalDate viewed = java.time.LocalDate.of(
                 target.getYear(), target.getMonth() + 1, target.getDay());
-        int phase = com.android.tomatoapp.task.data.TaskSchedule.getPhaseNumber(
-                parseLocalDate(programStartDate), parseLocalDate(transplantDate),
-                parseLocalDate(stopDate), viewed,
-                parseLocalDate(phase3Date), parseLocalDate(phase4Date), parseLocalDate(phase5Date));
+        int phase = new com.android.tomatoapp.task.data.PhaseTimeline(
+                parseLocalDate(programStartDate), parseLocalDate(sowingDate),
+                parseLocalDate(transplantDate), parseLocalDate(phase3Date),
+                parseLocalDate(phase4Date), parseLocalDate(phase5Date),
+                parseLocalDate(stopDate)).phaseOf(viewed);
         String phaseLabel = getPhaseLabel(phase);
         if (phaseLabel.isEmpty()) {
             return "";
@@ -966,13 +976,18 @@ public class Workprogram extends BaseBottomNavActivity {
             }
 
             CalendarDay selectedDay = CalendarDay.from(date.getYear(), date.getMonth(), date.getDay());
-            boolean preview = !accessibleDates.contains(selectedDay);
-            if (missedDates.contains(selectedDay) || skippedDates.contains(selectedDay)) {
+            boolean preview;
+            if (UNLOCK_ALL_DATES) {
                 preview = false;
+            } else {
+                preview = !accessibleDates.contains(selectedDay);
+                if (missedDates.contains(selectedDay) || skippedDates.contains(selectedDay)) {
+                    preview = false;
+                }
+                try { // a date after today can never be worked on early
+                    if (java.time.LocalDate.parse(clickedDate).isAfter(appTodayLocal())) preview = true;
+                } catch (RuntimeException ignored) { }
             }
-            try { // a date after today can never be worked on early
-                if (java.time.LocalDate.parse(clickedDate).isAfter(appTodayLocal())) preview = true;
-            } catch (RuntimeException ignored) { }
             openDailyTask(clickedDate, preview);
                     });
     }
@@ -1092,10 +1107,22 @@ public class Workprogram extends BaseBottomNavActivity {
     }
 
     private void reloadTaskStatuses() {
-        if (logsRef == null) return;
-        logsRef.get().addOnSuccessListener(this::processTaskStatuses)
-                .addOnFailureListener(error -> Log.w(TAG,
-                        "Could not refresh calendar task indicators", error));
+        if (logsRef == null) {
+            loadTaskStatusesFromLocal();
+            return;
+        }
+        logsRef.addListenerForSingleValueEvent(new ValueEventListener() {
+            @Override
+            public void onDataChange(@NonNull DataSnapshot snapshot) {
+                processTaskStatuses(snapshot);
+            }
+
+            @Override
+            public void onCancelled(@NonNull DatabaseError error) {
+                Log.w(TAG, "Could not refresh calendar task indicators", error.toException());
+                loadTaskStatusesFromLocal();
+            }
+        });
     }
 
     private double getSelectedAreaHectares() {
@@ -1109,6 +1136,14 @@ public class Workprogram extends BaseBottomNavActivity {
 
     private void loadProgramMilestones() {
         if (programId == null || programId.isEmpty()) return;
+        // Listeners attach even when the program snapshot has not arrived yet.
+        if (userId != null) {
+            logsRef = FirebaseDatabase.getInstance()
+                    .getReference("users").child(userId)
+                    .child("routineLogs").child(programId).child("tasks");
+            attachLogsListener();
+        }
+        applyRoomProgram();
         dbRef.child(programId).addListenerForSingleValueEvent(new ValueEventListener() {
             @Override
             public void onDataChange(@NonNull DataSnapshot snapshot) {
@@ -1148,9 +1183,9 @@ public class Workprogram extends BaseBottomNavActivity {
                             readNonEmptyString(snapshot, "stopDate"),
                             readNonEmptyString(intake, "stopDate"),
                             readNonEmptyString(placementAnswers, "stopDate"));
-                    phase3Date = readNonEmptyString(snapshot, "phase3Date");
-                    phase4Date = readNonEmptyString(snapshot, "phase4Date");
-                    phase5Date = readNonEmptyString(snapshot, "phase5Date");
+                    phase3Date = firstNonEmpty(readNonEmptyString(snapshot, "phase3Date"), phase3Date);
+                    phase4Date = firstNonEmpty(readNonEmptyString(snapshot, "phase4Date"), phase4Date);
+                    phase5Date = firstNonEmpty(readNonEmptyString(snapshot, "phase5Date"), phase5Date);
                     placementDate = readNonEmptyString(placement, "placementDate");
                     if (placementDate == null) {
                         placementDate = readNonEmptyString(snapshot, "placementDate");
@@ -1184,10 +1219,7 @@ public class Workprogram extends BaseBottomNavActivity {
                         loadSummaryStats();
                         reloadTaskStatuses();
                     }
-                    logsRef = FirebaseDatabase.getInstance()
-                            .getReference("users").child(userId)
-                            .child("routineLogs").child(programId).child("tasks");
-                    attachLogsListener();
+                    applyPhaseBackfill();
                     calendarView.removeDecorators();
                     addPhaseDecorators();
                     positionCalendarOnce();
@@ -1261,27 +1293,61 @@ public class Workprogram extends BaseBottomNavActivity {
         if (logsListener != null) {
             logsRef.removeEventListener(logsListener);
         }
-        
-        // Load task statuses with offline fallback
-        if (LocalDataManager.isOnline(this) && programId != null && userId != null) {
-            // Try Firebase first if online
-            logsListener = new ValueEventListener() {
-                @Override
-                public void onDataChange(@NonNull DataSnapshot snapshot) {
-                    processTaskStatuses(snapshot);
-                }
+        loadTaskStatusesFromLocal();
+        logsListener = new ValueEventListener() {
+            @Override
+            public void onDataChange(@NonNull DataSnapshot snapshot) {
+                processTaskStatuses(snapshot);
+            }
 
-                @Override
-                public void onCancelled(@NonNull DatabaseError error) {
-                    // Fallback to local database
-                    loadTaskStatusesFromLocal();
+            @Override
+            public void onCancelled(@NonNull DatabaseError error) {
+                loadTaskStatusesFromLocal();
+            }
+        };
+        logsRef.addValueEventListener(logsListener);
+    }
+
+    /** Paint cultivar, area, phase and dates from Room before any server read returns. */
+    private void applyRoomProgram() {
+        final String id = programId;
+        new Thread(() -> {
+            WorkProgramEntity entity = LocalDataManager.getInstance(this).getWorkProgramById(id);
+            if (entity == null) return;
+            runOnUiThread(() -> {
+                if (isFinishing()) return;
+                if (entity.areaSize > 0) farmAreaHectares = entity.areaSize;
+                if (entity.cultivarName != null && !entity.cultivarName.isEmpty()) {
+                    selectedCultivar = entity.cultivarName;
                 }
-            };
-            logsRef.addValueEventListener(logsListener);
-        } else {
-            // Offline - load from local database
-            loadTaskStatusesFromLocal();
-        }
+                if (entity.startingDate != null && !entity.startingDate.isEmpty()) {
+                    programStartDate = entity.startingDate;
+                }
+                seedsConfirmedDate = firstNonEmpty(entity.seedsConfirmedDate, seedsConfirmedDate);
+                sowingDate = firstNonEmpty(entity.sowingDate, sowingDate);
+                transplantDate = firstNonEmpty(entity.transplantDate, transplantDate);
+                stopDate = firstNonEmpty(entity.stopDate, stopDate);
+                phase3Date = firstNonEmpty(entity.phase3Date, phase3Date);
+                phase4Date = firstNonEmpty(entity.phase4Date, phase4Date);
+                phase5Date = firstNonEmpty(entity.phase5Date, phase5Date);
+                placementDate = firstNonEmpty(entity.placementDate, placementDate);
+                if (entity.intakeStartPhase > 0) {
+                    intakeStartPhase = Math.max(1, Math.min(5, entity.intakeStartPhase));
+                }
+                if (headerCard != null && selectedCultivar != null && programStartDate != null
+                        && !programStartDate.isEmpty()) {
+                    updateCultivarInfo(selectedCultivar, programStartDate);
+                }
+                if (calendarView == null) return;
+                applyPhaseBackfill();
+                calendarView.removeDecorators();
+                addPhaseDecorators();
+                positionCalendarOnce();
+                setCalendarClickListener();
+                loadSummaryStats();
+                showCatchUpPromptFromIntent();
+            });
+        }).start();
     }
 
     private void processTaskStatuses(DataSnapshot snapshot) {
@@ -1358,18 +1424,16 @@ public class Workprogram extends BaseBottomNavActivity {
                 java.time.LocalDate placement = parseLocalDate(placementDate);
                 boolean ongoing = placement != null;
                 boolean future = phaseDate.isAfter(appTodayLocal());
-                java.time.LocalDate effectiveTransplant = ProgramHistory.effectiveTransplantDate(
-                        transplantDate == null ? null : java.time.LocalDate.parse(transplantDate),
-                        placement, intakeStartPhase);
                 int phase = 0;
                 try {
-                    phase = com.android.tomatoapp.task.data.TaskSchedule.getPhaseNumber(
+                    phase = new com.android.tomatoapp.task.data.PhaseTimeline(
                             java.time.LocalDate.parse(programStartDate),
-                            effectiveTransplant,
-                            stopDate == null ? null : java.time.LocalDate.parse(stopDate),
-                            phaseDate,
+                            parseLocalDate(sowingDate),
+                            parseLocalDate(transplantDate),
                             parseLocalDate(phase3Date), parseLocalDate(phase4Date),
-                            parseLocalDate(phase5Date));
+                            parseLocalDate(phase5Date),
+                            stopDate == null ? null : java.time.LocalDate.parse(stopDate))
+                            .phaseOf(phaseDate);
                 } catch (RuntimeException error) {
                     Log.w(TAG, "Could not determine phase for " + dateKey, error);
                 }
@@ -1481,8 +1545,6 @@ public class Workprogram extends BaseBottomNavActivity {
             java.time.LocalDate start = java.time.LocalDate.parse(programStartDate);
             java.time.LocalDate today = appTodayLocal();
             java.time.LocalDate transplant = parseLocalDate(transplantDate);
-            java.time.LocalDate effectiveTransplant = ProgramHistory.effectiveTransplantDate(
-                    transplant, parseLocalDate(placementDate), intakeStartPhase);
             java.time.LocalDate stop = parseLocalDate(stopDate);
             java.time.LocalDate seeds = parseLocalDate(seedsConfirmedDate);
             java.time.LocalDate sowing = parseLocalDate(sowingDate);
@@ -1494,7 +1556,7 @@ public class Workprogram extends BaseBottomNavActivity {
             java.time.LocalDate p4 = parseLocalDate(phase4Date);
             java.time.LocalDate p5 = parseLocalDate(phase5Date);
             ProgressCalculator.Result result = ProgressCalculator.calculate(
-                    start, seeds, sowing, effectiveTransplant, stop, parseLocalDate(placementDate),
+                    start, seeds, sowing, transplant, stop, parseLocalDate(placementDate),
                     intakeStartPhase, getGrowthHabit(selectedCultivar), getSelectedAreaHectares(),
                     today, completed, p3, p4, p5);
             int overallPct = result.overall;
@@ -1523,44 +1585,69 @@ public class Workprogram extends BaseBottomNavActivity {
             if (progressStatSkipped != null) progressStatSkipped.setText(String.valueOf(skipped));
             loadCareGapReasons();
 
-            if (programId != null && !programId.isEmpty() && userId != null && dbRef != null) {
-                int currentPhase = com.android.tomatoapp.task.data.TaskSchedule.getPhaseNumber(
-                        start, effectiveTransplant, stop, today, p3, p4, p5);
+            if (programId != null && !programId.isEmpty() && userId != null) {
+                int currentPhase = new com.android.tomatoapp.task.data.PhaseTimeline(
+                        start, sowing, transplant, p3, p4, p5, stop).phaseOf(today);
                 currentPhase = Math.max(1, Math.min(5, currentPhase));
-                final int finalCurrentPhase = currentPhase;
-                dbRef.child(programId).get().addOnSuccessListener(snapshot -> {
-                    if (!snapshot.hasChild("cultivarName")) return;
-                    boolean changed = false;
-                    java.util.Map<String, Object> updates = new java.util.HashMap<>();
-                    Object oldOverall = snapshot.child("completionRate").getValue();
-                    if (!(oldOverall instanceof Number)
-                            || ((Number) oldOverall).doubleValue() != overallPct) {
-                        updates.put("completionRate", overallPct);
-                        changed = true;
-                    }
-                    for (int i = 0; i < phasePct.length; i++) {
-                        String key = "phase" + (i + 1) + "Completion";
-                        Object oldPhase = snapshot.child(key).getValue();
-                        if (!(oldPhase instanceof Number)
-                                || ((Number) oldPhase).doubleValue() != phasePct[i]) {
-                            updates.put(key, phasePct[i]);
-                            changed = true;
-                        }
-                    }
-                    Object oldCurrentPhase = snapshot.child("currentPhase").getValue();
-                    if (!(oldCurrentPhase instanceof Number)
-                            || ((Number) oldCurrentPhase).intValue() != finalCurrentPhase) {
-                        updates.put("currentPhase", finalCurrentPhase);
-                        changed = true;
-                    }
-                    if (changed) dbRef.child(programId).updateChildren(updates);
-                    LocalDataManager.getInstance(Workprogram.this)
-                            .updateCompletionRate(programId, overallPct);
-                });
+                double[] phaseRates = new double[phasePct.length];
+                for (int i = 0; i < phasePct.length; i++) phaseRates[i] = phasePct[i];
+                LocalDataManager.getInstance(this).saveProgress(
+                        userId, programId, overallPct, phaseRates, currentPhase);
             }
         } catch (RuntimeException error) {
             Log.w(TAG, "Could not compute progress", error);
         }
+    }
+
+    /**
+     * Writes only phase dates that are still null. Reads Room so a stale server
+     * snapshot cannot replace a date the farmer already saved on this device.
+     */
+    private void applyPhaseBackfill() {
+        if (programId == null || programId.isEmpty() || userId == null) return;
+        final String id = programId;
+        final String uid = userId;
+        final int startPhase = intakeStartPhase;
+        final java.time.LocalDate today = appTodayLocal();
+        new Thread(() -> {
+            com.android.tomatoapp.workprogram.data.WorkProgramEntity entity =
+                    LocalDataManager.getInstance(Workprogram.this).getWorkProgramById(id);
+            if (entity == null) return;
+            java.util.Map<String, java.time.LocalDate> fills =
+                    com.android.tomatoapp.task.data.PhaseBackfill.fill(
+                            parseLocalDate(entity.transplantDate),
+                            parseLocalDate(entity.phase3Date),
+                            parseLocalDate(entity.phase4Date),
+                            parseLocalDate(entity.phase5Date),
+                            parseLocalDate(entity.placementDate),
+                            entity.intakeStartPhase > 0 ? entity.intakeStartPhase : startPhase,
+                            today);
+            if (fills.isEmpty()) return;
+            java.util.Map<String, Object> fields = new java.util.LinkedHashMap<>();
+            for (java.util.Map.Entry<String, java.time.LocalDate> entry : fills.entrySet()) {
+                fields.put(entry.getKey(), entry.getValue().toString());
+                Log.d(TAG, "Backfill " + id + " set " + entry.getKey() + "=" + entry.getValue()
+                        + " (null phase date only)");
+            }
+            LocalDataManager.getInstance(Workprogram.this).updateProgramFields(uid, id, fields);
+            runOnUiThread(() -> {
+                if (isFinishing() || !id.equals(programId)) return;
+                if ((phase3Date == null || phase3Date.isEmpty()) && fills.containsKey("phase3Date")) {
+                    phase3Date = fills.get("phase3Date").toString();
+                }
+                if ((phase4Date == null || phase4Date.isEmpty()) && fills.containsKey("phase4Date")) {
+                    phase4Date = fills.get("phase4Date").toString();
+                }
+                if ((phase5Date == null || phase5Date.isEmpty()) && fills.containsKey("phase5Date")) {
+                    phase5Date = fills.get("phase5Date").toString();
+                }
+                if (calendarView != null) {
+                    calendarView.removeDecorators();
+                    addPhaseDecorators();
+                }
+                reloadTaskStatuses();
+            });
+        }).start();
     }
 
     private java.time.LocalDate parseLocalDate(String value) {
@@ -1744,20 +1831,6 @@ public class Workprogram extends BaseBottomNavActivity {
                 cultivarEmoji.setText("🍅");
             }
         }
-    }
-
-    /**
-     * Initializes weather data collection for a newly created work program.
-     * Fetches current weather data from Open-Meteo API and stores it.
-     * Uses the location from SharedPreferences (same as MainActivity).
-     */
-    private void initializeWeatherDataCollection(String programId, String plantingDate, String cultivar) {
-        // Fetch and collect current weather data for this program
-        // This will create the weather data entry with actual current weather
-        WeatherDataCollector.collectWeatherForProgram(this, programId, plantingDate);
-        
-        // Note: Weather data will be updated periodically as the program progresses.
-        // The initial fetch happens here, and can be refreshed later.
     }
 
     public static class WorkProgramModel {

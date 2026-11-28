@@ -170,6 +170,41 @@ public class AnalyticsPdfExporter {
             yPosition += 3;
         }
 
+        yPosition += LINE_HEIGHT;
+        for (WorkProgramEntity e : workPrograms) {
+            if (yPosition > PAGE_HEIGHT - MARGIN - 180) {
+                document.finishPage(page);
+                pageNumber++;
+                pageInfo = new PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNumber).create();
+                page = document.startPage(pageInfo);
+                canvas = page.getCanvas();
+                yPosition = MARGIN;
+            }
+            String programName = e.cultivarName != null ? e.cultivarName : "N/A";
+            canvas.drawText(programName, MARGIN, yPosition, headerPaint);
+            yPosition += LINE_HEIGHT;
+            canvas.drawText("Plants: " + e.plantCount, MARGIN, yPosition, textPaint);
+            yPosition += LINE_HEIGHT;
+            canvas.drawText(String.format(Locale.getDefault(), "Estimated yield (kg): %,.2f", e.estimatedYieldKg),
+                    MARGIN, yPosition, textPaint);
+            yPosition += LINE_HEIGHT;
+            canvas.drawText(String.format(Locale.getDefault(), "Estimated yield per ha: %,.2f", e.estimatedYieldPerHa),
+                    MARGIN, yPosition, textPaint);
+            yPosition += LINE_HEIGHT;
+            canvas.drawText("Estimated harvest date: " + (e.estimatedHarvestDate != null && !e.estimatedHarvestDate.isEmpty()
+                    ? e.estimatedHarvestDate : "N/A"), MARGIN, yPosition, textPaint);
+            yPosition += LINE_HEIGHT;
+            canvas.drawText(String.format(Locale.getDefault(), "Cost per kg: ₱%,.2f", e.costPerKg),
+                    MARGIN, yPosition, textPaint);
+            yPosition += LINE_HEIGHT;
+            if (e.totalYield > 0) {
+                canvas.drawText(String.format(Locale.getDefault(), "Actual yield: %,.2f kg", e.totalYield),
+                        MARGIN, yPosition, textPaint);
+                yPosition += LINE_HEIGHT;
+            }
+            yPosition += LINE_HEIGHT;
+        }
+
         document.finishPage(page);
 
         // Add charts if requested

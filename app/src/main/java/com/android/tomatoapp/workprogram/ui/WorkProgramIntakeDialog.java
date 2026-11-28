@@ -1,8 +1,11 @@
 package com.android.tomatoapp.workprogram.ui;
 
 import android.content.Context;
+import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.View;
+import android.view.WindowManager;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.RadioButton;
@@ -138,12 +141,6 @@ public class WorkProgramIntakeDialog {
                 addSub("Did you sterilize or solarize the medium?",
                         new String[]{IntakeAnswers.YES, IntakeAnswers.ONGOING, IntakeAnswers.NOT_YET},
                         answers.sterilizedMedium, value -> answers.sterilizedMedium = value);
-                addSub("Is your seed ready (180-200 g per hectare)?",
-                        new String[]{IntakeAnswers.YES, IntakeAnswers.ONGOING, IntakeAnswers.NOT_YET},
-                        answers.seedReady, value -> {
-                            answers.seedReady = value;
-                            renderStep();
-                        });
                 addSub("Have you sown the seeds?",
                         new String[]{IntakeAnswers.YES, IntakeAnswers.ONGOING, IntakeAnswers.NOT_YET},
                         answers.sownSeeds, value -> {
@@ -153,10 +150,13 @@ public class WorkProgramIntakeDialog {
                 addSub("Have you started seedling hardening?",
                         new String[]{IntakeAnswers.YES, IntakeAnswers.ONGOING, IntakeAnswers.NOT_YET},
                         answers.seedlingHardening, value -> answers.seedlingHardening = value);
-                if (IntakeAnswers.YES.equals(answers.seedReady)) {
-                    addDatePicker("When did you confirm you have seeds?", answers.seedsConfirmedDate,
-                            value -> answers.seedsConfirmedDate = value, null);
-                }
+                addDatePicker("When did you confirm you have seeds?", answers.seedsConfirmedDate,
+                        value -> {
+                            answers.seedsConfirmedDate = value;
+                            if (value != null && !value.trim().isEmpty()) {
+                                answers.seedReady = IntakeAnswers.YES;
+                            }
+                        }, null);
                 if (IntakeAnswers.YES.equals(answers.sownSeeds)
                         || IntakeAnswers.ONGOING.equals(answers.sownSeeds)) {
                     addDatePicker("When did you sow the seeds?", answers.sowingDate,
@@ -196,6 +196,7 @@ public class WorkProgramIntakeDialog {
                         public void afterTextChanged(android.text.Editable s) { }
                     });
                     subQuestions.addView(plantCountInput);
+                    preparePlantCountInput(plantCountInput);
                     subQuestionsCard.setVisibility(View.VISIBLE);
                     subQuestions.setVisibility(View.VISIBLE);
                     subQuestionsChevron.setImageResource(android.R.drawable.arrow_down_float);
@@ -241,13 +242,6 @@ public class WorkProgramIntakeDialog {
                 addSub("Have you applied the fourth side-dressing at peak flowering (2 weeks after the second)?",
                         new String[]{IntakeAnswers.YES, IntakeAnswers.ONGOING, IntakeAnswers.NOT_YET},
                         answers.fourthSideDressing, value -> answers.fourthSideDressing = value);
-                if (trellisNeeded) {
-                    addSub("Have you replaced weak supports and retied the plants?",
-                            new String[]{IntakeAnswers.YES, IntakeAnswers.ONGOING, IntakeAnswers.NOT_YET},
-                            answers.replacedSupports, value -> answers.replacedSupports = value);
-                } else {
-                    addInfo("Support replacement: not needed for this determinate variety.");
-                }
                 btnNext.setText("Start program");
                 break;
             case HARVEST:
@@ -308,7 +302,7 @@ public class WorkProgramIntakeDialog {
         subQuestions.removeAllViews();
         if (!IntakeAnswers.SOME.equals(answers.flowers)) {
             if (IntakeAnswers.ALL.equals(answers.flowers)) {
-                addInfo("Next: Phase 4 remaining work (side-dressing and supports).");
+                addInfo("Next: Phase 4 remaining work (fourth side-dressing).");
             } else if (IntakeAnswers.FINISH.equals(answers.flowers)) {
                 addInfo("Next: fruit maturity and harvest questions.");
             }
@@ -408,6 +402,40 @@ public class WorkProgramIntakeDialog {
         subQuestionsCard.setVisibility(View.VISIBLE);
         subQuestions.setVisibility(View.VISIBLE);
         subQuestionsChevron.setImageResource(android.R.drawable.arrow_down_float);
+    }
+
+    /**
+     * The plant-count field is added after the dialog is already showing, and this
+     * dialog is opened on top of the add-program dialog. AlertDialog keeps
+     * FLAG_ALT_FOCUSABLE_IM when it was created with no text field, which blocks the keyboard.
+     */
+    private void preparePlantCountInput(EditText input) {
+        input.setFocusable(true);
+        input.setFocusableInTouchMode(true);
+        input.setShowSoftInputOnFocus(true);
+        input.setOnClickListener(v -> {
+            v.requestFocus();
+            showKeyboard(v);
+        });
+        if (dialog == null || dialog.getWindow() == null) {
+            Log.d("IntakeDialog", "plant-count field added before the dialog window exists");
+            return;
+        }
+        int flags = dialog.getWindow().getAttributes().flags;
+        Log.d("IntakeDialog", "plant-count window flags before clear=" + flags
+                + " notFocusable=" + ((flags & WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) != 0)
+                + " altFocusableIm=" + ((flags & WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM) != 0));
+        dialog.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                | WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
+        dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE
+                | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        input.requestFocus();
+        input.post(() -> showKeyboard(input));
+    }
+
+    private void showKeyboard(View target) {
+        InputMethodManager imm = (InputMethodManager) context.getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (imm != null) imm.showSoftInput(target, InputMethodManager.SHOW_IMPLICIT);
     }
 
     private void addInfo(String text) {

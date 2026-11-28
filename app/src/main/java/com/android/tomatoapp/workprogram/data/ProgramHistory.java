@@ -13,15 +13,18 @@ public final class ProgramHistory {
         return isHistory(date, placementDate);
     }
 
+    /**
+     * Stored transplant when the farmer recorded one.
+     * Placement is used only while that field is still empty, for history checks.
+     * Phase color and tasks use the stored date and do not call this.
+     */
     public static LocalDate effectiveTransplantDate(LocalDate actualTransplant,
                                                  LocalDate placementDate,
                                                  int startPhase) {
-    if (placementDate == null || startPhase < 2) return actualTransplant;
-    LocalDate derived = placementDate.minusDays((long) (startPhase - 2) * 28);
-    // Respect the real transplant date when it is earlier, so phase 1 ends on it.
-    if (actualTransplant != null && actualTransplant.isBefore(derived)) return actualTransplant;
-    return derived;
-}
+        if (actualTransplant != null) return actualTransplant;
+        if (placementDate == null || startPhase < 2) return null;
+        return placementDate.minusDays((long) (startPhase - 2) * 28);
+    }
 
     public static boolean isMissed(LocalDate date, LocalDate placementDate, LocalDate today,
                                    boolean hasCountableTasks, boolean completed) {

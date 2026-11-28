@@ -37,7 +37,7 @@ import com.android.tomatoapp.core.sync.SyncActionEntity;
         TaskEntity.class,
         SettingsEntity.class,
         SyncActionEntity.class
-}, version = 8, exportSchema = false)
+}, version = 10, exportSchema = false)
 public abstract class AppDatabase extends RoomDatabase {
 
     private static volatile AppDatabase INSTANCE;
@@ -77,6 +77,26 @@ public abstract class AppDatabase extends RoomDatabase {
         }
     };
 
+    public static final Migration MIGRATION_8_9 = new Migration(8, 9) {
+        @Override
+        public void migrate(SupportSQLiteDatabase database) {
+            database.execSQL("ALTER TABLE work_programs ADD COLUMN estimatedYieldKg REAL NOT NULL DEFAULT 0");
+            database.execSQL("ALTER TABLE work_programs ADD COLUMN estimatedYieldPerHa REAL NOT NULL DEFAULT 0");
+            database.execSQL("ALTER TABLE work_programs ADD COLUMN costPerKg REAL NOT NULL DEFAULT 0");
+            database.execSQL("ALTER TABLE work_programs ADD COLUMN estimatedHarvestDate TEXT");
+        }
+    };
+
+    /** Offline read fallback. Existing rows stay valid: phase 1, null dates, null extra JSON. */
+    public static final Migration MIGRATION_9_10 = new Migration(9, 10) {
+        @Override
+        public void migrate(SupportSQLiteDatabase database) {
+            database.execSQL("ALTER TABLE work_programs ADD COLUMN intakeStartPhase INTEGER NOT NULL DEFAULT 1");
+            database.execSQL("ALTER TABLE work_programs ADD COLUMN placementDate TEXT");
+            database.execSQL("ALTER TABLE work_programs ADD COLUMN extraJson TEXT");
+        }
+    };
+
     public abstract WorkProgramDao workProgramDao();
     public abstract PlantMonitoringDao plantMonitoringDao();
     public abstract WeatherDataDao weatherDataDao();
@@ -96,7 +116,7 @@ public abstract class AppDatabase extends RoomDatabase {
                                     AppDatabase.class,
                                     "tomatoapp_db"
                             )
-                            .addMigrations(MIGRATION_6_7, MIGRATION_7_8)
+                            .addMigrations(MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
                             .fallbackToDestructiveMigrationFrom(1, 2, 3, 4, 5)
                             .build();
                 }

@@ -52,8 +52,14 @@ public final class NotificationUseCases {
                         PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
                 );
 
-        String title = "Possible " + diseaseName;
-        String message = "Detected on " + cultivar + " (Phase " + phase + "). Tap for details.";
+        String customTitle = detectionResults != null ? detectionResults.get("notificationTitle") : null;
+        String customMessage = detectionResults != null ? detectionResults.get("notificationMessage") : null;
+        String title = customTitle != null && !customTitle.isEmpty()
+                ? customTitle
+                : "Possible " + diseaseName;
+        String message = customMessage != null && !customMessage.isEmpty()
+                ? customMessage
+                : "Detected on " + cultivar + " (Phase " + phase + "). Tap for details.";
 
         NotificationHelper.showNotification(
                 context,

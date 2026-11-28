@@ -9,6 +9,7 @@ import androidx.annotation.NonNull;
 
 import com.android.tomatoapp.common.models.UserLocationEntity;
 import com.android.tomatoapp.core.database.AppDatabase;
+import com.android.tomatoapp.core.sync.OfflineSyncRules;
 import com.android.tomatoapp.core.sync.SyncActionEntity;
 import com.android.tomatoapp.detection.data.DetectionHistoryEntity;
 import com.android.tomatoapp.detection.data.DetectionHistoryManager;
@@ -32,10 +33,15 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import com.google.android.gms.tasks.Task;
@@ -47,13 +53,29 @@ public class LocalDataManager {
     private static LocalDataManager instance;
     private final AppDatabase database;
     private final ExecutorService executorService;
+    /** One queue action at a time, separate from the shared pool so a slow await cannot stall Room. */
+    private final ExecutorService syncExecutor;
     private final Context context;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final AtomicBoolean syncQueueRunning = new AtomicBoolean(false);
+    private final AtomicBoolean syncQueueRerun = new AtomicBoolean(false);
+    /** Programs deleted locally. A legacy queued CREATE must not write them back. */
+    private final Set<String> deletedProgramIds = ConcurrentHashMap.newKeySet();
+
+    private static final String WEATHER_PREFS = "offline_weather";
+    private static final String WEATHER_PENDING_KEY = "pending_programs";
+    private static final long SYNC_AWAIT_SECONDS = 15L;
+
+    public interface LocalWriteCallback {
+        void onSuccess();
+        void onFailure(Exception error);
+    }
 
     private LocalDataManager(Context context) {
         this.context = context.getApplicationContext();
         database = AppDatabase.getInstance(this.context);
         executorService = Executors.newFixedThreadPool(2);
+        syncExecutor = Executors.newSingleThreadExecutor();
     }
 
     public static synchronized LocalDataManager getInstance(Context context) {
@@ -65,6 +87,10 @@ public class LocalDataManager {
 
     // Sync Work Programs from Firebase to Local (with conflict resolution)
     public void syncWorkProgramsFromFirebase(String userId) {
+        syncWorkProgramsFromFirebase(userId, null);
+    }
+
+    public void syncWorkProgramsFromFirebase(String userId, Runnable onFinished) {
         executorService.execute(() -> {
             try {
                 DatabaseReference dbRef = FirebaseDatabase.getInstance()
@@ -96,6 +122,26 @@ public class LocalDataManager {
                                         WorkProgramEntity local = localMap.get(programId);
                                         // Conflict Resolution: Latest update wins
                                         if (local == null || remoteEntity.lastUpdated > local.lastUpdated) {
+                                            if (local != null) {
+                                                if (remoteEntity.actualYield == 0) remoteEntity.actualYield = local.actualYield;
+                                                if (remoteEntity.totalYield == 0) remoteEntity.totalYield = local.totalYield;
+                                                if (remoteEntity.estimatedYieldKg == 0) remoteEntity.estimatedYieldKg = local.estimatedYieldKg;
+                                                if (remoteEntity.estimatedYieldPerHa == 0) remoteEntity.estimatedYieldPerHa = local.estimatedYieldPerHa;
+                                                if (remoteEntity.costPerKg == 0) remoteEntity.costPerKg = local.costPerKg;
+                                                if (remoteEntity.estimatedHarvestDate == null || remoteEntity.estimatedHarvestDate.isEmpty()) {
+                                                    remoteEntity.estimatedHarvestDate = local.estimatedHarvestDate;
+                                                }
+                                                if (remoteEntity.extraJson == null || remoteEntity.extraJson.isEmpty()) {
+                                                    remoteEntity.extraJson = local.extraJson;
+                                                }
+                                                if ((remoteEntity.placementDate == null || remoteEntity.placementDate.isEmpty())
+                                                        && local.placementDate != null) {
+                                                    remoteEntity.placementDate = local.placementDate;
+                                                }
+                                                if (remoteEntity.intakeStartPhase <= 1 && local.intakeStartPhase > 1) {
+                                                    remoteEntity.intakeStartPhase = local.intakeStartPhase;
+                                                }
+                                            }
                                             database.workProgramDao().upsert(remoteEntity);
                                             updatedCount++;
                                         }
@@ -104,6 +150,8 @@ public class LocalDataManager {
                                 Log.d(TAG, "Synced " + updatedCount + " work programs from Firebase (Conflict Resolution Applied)");
                             } catch (Exception e) {
                                 Log.e(TAG, "Error syncing work programs", e);
+                            } finally {
+                                if (onFinished != null) mainHandler.post(onFinished);
                             }
                         });
                     }
@@ -111,6 +159,7 @@ public class LocalDataManager {
                     @Override
                     public void onCancelled(@NonNull DatabaseError error) {
                         Log.e(TAG, "Error reading work programs", error.toException());
+                        if (onFinished != null) mainHandler.post(onFinished);
                     }
                 });
             } catch (Exception e) {
@@ -119,77 +168,126 @@ public class LocalDataManager {
         });
     }
 
-    // Process Sync Queue (Upload offline changes to Firebase)
+    /**
+     * Drains location, task-meta, and legacy work-program rows.
+     * New program creates and deletes are not queued; they use one direct Firebase write.
+     * A 15s timeout does not cancel a write Firebase has already stored on disk.
+     */
     public void processSyncQueue(Context context, String userId) {
-        if (!syncQueueRunning.compareAndSet(false, true)) return;
-        executorService.execute(() -> {
+        if (userId == null) return;
+        if (!syncQueueRunning.compareAndSet(false, true)) {
+            syncQueueRerun.set(true);
+            Log.d(TAG, "Sync queue already running; one more pass scheduled");
+            return;
+        }
+        Context appContext = context != null ? context.getApplicationContext() : this.context;
+        syncExecutor.execute(() -> {
             try {
-                if (!isOnline(context)) return;
-
-                List<SyncActionEntity> pendingActions = database.syncActionDao().getAllPending(userId);
-                if (pendingActions.isEmpty()) return;
-
-                Log.d(TAG, "Processing " + pendingActions.size() + " pending actions in sync queue");
-                
-                DatabaseReference rootRef = FirebaseDatabase.getInstance().getReference("users").child(userId);
-
-                for (SyncActionEntity action : pendingActions) {
-                    DatabaseReference targetRef = null;
-                    if ("work_program".equals(action.entityType)) {
-                        targetRef = rootRef.child("workPrograms").child(action.entityId);
-                    } else if ("location".equals(action.entityType)) {
-                        targetRef = rootRef.child("locations").child(action.entityId);
-                    } else if ("task_meta".equals(action.entityType)) {
-                        targetRef = taskMetaRef(rootRef, action.entityId);
-                    }
-
-                    if (targetRef == null) continue;
-                    try {
-                        if ("DELETE".equals(action.action)) {
-                            Tasks.await(targetRef.removeValue());
-                        } else if ("work_program".equals(action.entityType)) {
-                            WorkProgramEntity entity = database.workProgramDao().getById(action.entityId);
-                            if (entity == null) {
-                                database.syncActionDao().delete(action);
-                                continue;
-                            }
-                            java.util.Map<String, Object> data;
-                            if ("UPDATE".equals(action.action) && action.dataJson != null) {
-                                data = jsonObjectToMap(action.dataJson);
-                            } else {
-                                data = serializeWorkProgram(entity);
-                            }
-                            Tasks.await(targetRef.updateChildren(data));
-                        } else if ("location".equals(action.entityType)) {
-                            UserLocationEntity entity = database.userLocationDao().getById(action.entityId);
-                            if (entity == null) {
-                                database.syncActionDao().delete(action);
-                                continue;
-                            }
-                            Tasks.await(targetRef.setValue(serializeUserLocation(entity)));
-                        } else if ("task_meta".equals(action.entityType)) {
-                            java.util.Map<String, Object> data = action.dataJson != null
-                                    ? jsonObjectToMap(action.dataJson)
-                                    : null;
-                            if (data == null || data.isEmpty()) {
-                                data = taskMetaPayloadFromRoom(action.userId, action.entityId);
-                            }
-                            if (data == null || data.isEmpty()) {
-                                continue;
-                            }
-                            Tasks.await(targetRef.updateChildren(data));
-                        }
-                        database.syncActionDao().delete(action);
-                    } catch (Exception e) {
-                        Log.e(TAG, "Sync queue action failed: " + action.action + " " + action.entityId, e);
-                    }
-                }
+                do {
+                    syncQueueRerun.set(false);
+                    runSyncQueueOnce(appContext, userId);
+                } while (syncQueueRerun.get());
             } catch (Exception e) {
                 Log.e(TAG, "Error processing sync queue", e);
             } finally {
                 syncQueueRunning.set(false);
+                if (syncQueueRerun.compareAndSet(true, false)) {
+                    processSyncQueue(appContext, userId);
+                }
             }
         });
+    }
+
+    private void runSyncQueueOnce(Context context, String userId) {
+        if (!isOnline(context)) {
+            Log.d(TAG, "Sync queue skipped because the network is not validated");
+            return;
+        }
+        List<SyncActionEntity> pendingActions = database.syncActionDao().getAllPending(userId);
+        Log.d(TAG, "Processing " + pendingActions.size() + " pending actions in creation order");
+        if (pendingActions.isEmpty()) return;
+
+        DatabaseReference rootRef = FirebaseDatabase.getInstance().getReference("users").child(userId);
+        for (SyncActionEntity action : pendingActions) {
+            boolean succeeded = applyQueuedAction(rootRef, action);
+            List<String> finished = OfflineSyncRules.completedBeforeFailure(Collections.singletonList(
+                    new OfflineSyncRules.ActionOutcome(String.valueOf(action.queueId), succeeded)));
+            if (finished.isEmpty()) {
+                Log.e(TAG, "Sync queue stopped at " + action.action + " " + action.entityType
+                        + " " + action.entityId + "; action stays queued");
+                return;
+            }
+        }
+    }
+
+    private boolean applyQueuedAction(DatabaseReference rootRef, SyncActionEntity action) {
+        Log.d(TAG, "Queue action " + action.queueId + " " + action.action + " "
+                + action.entityType + " " + action.entityId);
+        if ("work_program".equals(action.entityType) && deletedProgramIds.contains(action.entityId)) {
+            database.syncActionDao().delete(action);
+            Log.d(TAG, "Dropped queued action for deleted program " + action.entityId);
+            return true;
+        }
+        DatabaseReference targetRef = null;
+        if ("work_program".equals(action.entityType)) {
+            targetRef = rootRef.child("workPrograms").child(action.entityId);
+        } else if ("location".equals(action.entityType)) {
+            targetRef = rootRef.child("locations").child(action.entityId);
+        } else if ("task_meta".equals(action.entityType)) {
+            targetRef = taskMetaRef(rootRef, action.entityId);
+        }
+        if (targetRef == null) {
+            Log.e(TAG, "Skipping queued action with no target: " + action.entityType);
+            return true;
+        }
+        try {
+            if ("DELETE".equals(action.action)) {
+                // Timeout leaves the write in Firebase's own disk queue.
+                Tasks.await(targetRef.removeValue(), SYNC_AWAIT_SECONDS, TimeUnit.SECONDS);
+            } else if ("work_program".equals(action.entityType)) {
+                WorkProgramEntity entity = database.workProgramDao().getById(action.entityId);
+                if (entity == null) {
+                    database.syncActionDao().delete(action);
+                    Log.d(TAG, "Dropped queued work program; local row is gone " + action.entityId);
+                    return true;
+                }
+                java.util.Map<String, Object> data;
+                if ("UPDATE".equals(action.action) && action.dataJson != null) {
+                    data = jsonObjectToMap(action.dataJson);
+                } else {
+                    data = serializeWorkProgram(entity);
+                }
+                data.remove("extraJson");
+                mergeExtraJsonIntoNode(data, entity.extraJson);
+                Tasks.await(targetRef.updateChildren(data), SYNC_AWAIT_SECONDS, TimeUnit.SECONDS);
+            } else if ("location".equals(action.entityType)) {
+                UserLocationEntity entity = database.userLocationDao().getById(action.entityId);
+                if (entity == null) {
+                    database.syncActionDao().delete(action);
+                    Log.d(TAG, "Dropped queued location; local row is gone " + action.entityId);
+                    return true;
+                }
+                Tasks.await(targetRef.setValue(serializeUserLocation(entity)), SYNC_AWAIT_SECONDS, TimeUnit.SECONDS);
+            } else if ("task_meta".equals(action.entityType)) {
+                java.util.Map<String, Object> data = action.dataJson != null
+                        ? jsonObjectToMap(action.dataJson)
+                        : null;
+                if (data == null || data.isEmpty()) {
+                    data = taskMetaPayloadFromRoom(action.userId, action.entityId);
+                }
+                if (data == null || data.isEmpty()) {
+                    Log.d(TAG, "Task meta " + action.entityId + " has no payload yet; left queued");
+                    return true;
+                }
+                Tasks.await(targetRef.updateChildren(data), SYNC_AWAIT_SECONDS, TimeUnit.SECONDS);
+            }
+            database.syncActionDao().delete(action);
+            Log.d(TAG, "Queue action finished " + action.queueId);
+            return true;
+        } catch (Exception e) {
+            Log.e(TAG, "Sync queue action failed: " + action.action + " " + action.entityId, e);
+            return false;
+        }
     }
 
     private java.util.Map<String, Object> serializeWorkProgram(WorkProgramEntity entity) {
@@ -232,6 +330,21 @@ public class LocalDataManager {
         if (entity.phaseBudget3 != 0) data.put("phaseBudget3", entity.phaseBudget3);
         if (entity.phaseBudget4 != 0) data.put("phaseBudget4", entity.phaseBudget4);
         if (entity.phaseBudget5 != 0) data.put("phaseBudget5", entity.phaseBudget5);
+        if (entity.estimatedYieldKg != 0) data.put("farmMetrics/estimatedYieldKg", entity.estimatedYieldKg);
+        if (entity.estimatedYieldPerHa != 0) data.put("farmMetrics/estimatedYieldPerHa", entity.estimatedYieldPerHa);
+        if (entity.costPerKg != 0) data.put("farmMetrics/costPerKg", entity.costPerKg);
+        if (entity.estimatedHarvestDate != null && !entity.estimatedHarvestDate.isEmpty()) {
+            data.put("farmMetrics/estimatedHarvestDate", entity.estimatedHarvestDate);
+        }
+        // Only send phase/placement once this row was written by the offline-aware parser or create path.
+        // Migrated rows default intakeStartPhase to 1 and must not clobber a real server phase.
+        if (entity.extraJson != null && !entity.extraJson.isEmpty()) {
+            if (entity.intakeStartPhase > 0) data.put("intakeStartPhase", entity.intakeStartPhase);
+            if (entity.placementDate != null && !entity.placementDate.isEmpty()) {
+                data.put("placementDate", entity.placementDate);
+            }
+        }
+        data.remove("extraJson");
         return data;
     }
 
@@ -583,6 +696,28 @@ public class LocalDataManager {
             }
             exportData.put("calculations", calculationsArray);
 
+            List<WorkProgramEntity> workPrograms = database.workProgramDao().getAllForUser(userId);
+            JSONArray workProgramsArray = new JSONArray();
+            if (workPrograms != null) {
+                for (WorkProgramEntity program : workPrograms) {
+                    JSONObject obj = new JSONObject();
+                    obj.put("id", program.id);
+                    obj.put("cultivarName", program.cultivarName);
+                    obj.put("areaSize", program.areaSize);
+                    obj.put("plantCount", program.plantCount);
+                    obj.put("estimatedYieldKg", program.estimatedYieldKg);
+                    obj.put("estimatedYieldPerHa", program.estimatedYieldPerHa);
+                    obj.put("estimatedHarvestDate", program.estimatedHarvestDate);
+                    obj.put("costPerKg", program.costPerKg);
+                    obj.put("projectedIncome", program.projectedIncome);
+                    obj.put("projectedExpenses", program.projectedExpenses);
+                    obj.put("actualYield", program.actualYield);
+                    obj.put("totalYield", program.totalYield);
+                    workProgramsArray.put(obj);
+                }
+            }
+            exportData.put("workPrograms", workProgramsArray);
+
             // Export detection history
             List<DetectionHistoryEntity> detections = database.detectionHistoryDao().getAllByUser(userId);
             JSONArray detectionsArray = new JSONArray();
@@ -811,6 +946,7 @@ public class LocalDataManager {
                     entity.userId, "location", entity.id, actionType, null);
                 database.syncActionDao().insert(syncAction);
                 Log.d(TAG, "Saved location " + entity.id + " and queued " + actionType);
+                if (isOnline(context)) processSyncQueue(context, entity.userId);
             } catch (Exception e) {
                 Log.e(TAG, "Error saving location to local", e);
             }
@@ -827,6 +963,7 @@ public class LocalDataManager {
                     userId, "location", locationId, "DELETE", null);
                 database.syncActionDao().insert(syncAction);
                 Log.d(TAG, "Deleted location " + locationId + " locally and queued DELETE");
+                if (isOnline(context)) processSyncQueue(context, userId);
             } catch (Exception e) {
                 Log.e(TAG, "Error deleting location locally", e);
             }
@@ -923,6 +1060,8 @@ public class LocalDataManager {
                     }
                 }
                 queueTaskMeta(userId, entityId, data);
+                Log.d(TAG, "Queued task_meta " + entityId);
+                if (isOnline(context)) processSyncQueue(context, userId);
             } catch (Exception e) {
                 Log.e(TAG, "Error saving task meta", e);
             }
@@ -939,7 +1078,8 @@ public class LocalDataManager {
 
             android.net.NetworkCapabilities capabilities = cm.getNetworkCapabilities(activeNetwork);
             return capabilities != null
-                    && capabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET);
+                    && capabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    && capabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED);
         } catch (Exception e) {
             return false;
         }
@@ -952,21 +1092,18 @@ public class LocalDataManager {
                 entity.lastUpdated = System.currentTimeMillis();
                 database.workProgramDao().upsert(entity);
 
+                // Program creates go through createProgram (one setValue). Do not enqueue a second writer.
+                if ("CREATE".equals(actionType)) {
+                    Log.d(TAG, "Saved work program " + entity.id + " locally; CREATE is not queued");
+                    return;
+                }
+
                 java.util.List<SyncActionEntity> existing =
                         database.syncActionDao().getForEntity(entity.id, "work_program");
                 if ("DELETE".equals(actionType)) {
                     database.syncActionDao().deleteForEntity(entity.id, "work_program");
                     database.syncActionDao().insert(new SyncActionEntity(
                             entity.userId, "work_program", entity.id, "DELETE", null));
-                } else if ("CREATE".equals(actionType)) {
-                    for (SyncActionEntity action : existing) {
-                        if ("CREATE".equals(action.action)) {
-                            return;
-                        }
-                    }
-                    database.syncActionDao().deleteForEntity(entity.id, "work_program");
-                    database.syncActionDao().insert(new SyncActionEntity(
-                            entity.userId, "work_program", entity.id, "CREATE", null));
                 } else {
                     for (SyncActionEntity action : existing) {
                         if ("DELETE".equals(action.action) || "CREATE".equals(action.action)) {
@@ -995,6 +1132,7 @@ public class LocalDataManager {
                 }
                 
                 Log.d(TAG, "Saved work program " + entity.id + " and queued " + actionType);
+                if (isOnline(context)) processSyncQueue(context, entity.userId);
             } catch (Exception e) {
                 Log.e(TAG, "Error saving work program to local", e);
             }
@@ -1019,6 +1157,10 @@ public class LocalDataManager {
                         case "plantCount":
                             entity.plantCount = numberAsInt(value);
                             break;
+                        case "intakeStartPhase":
+                            entity.intakeStartPhase = Math.max(1, Math.min(5, numberAsInt(value)));
+                            break;
+                        case "placementDate": entity.placementDate = stringValue(value); break;
                         case "seedsConfirmedDate": entity.seedsConfirmedDate = stringValue(value); break;
                         case "sowingDate": entity.sowingDate = stringValue(value); break;
                         case "transplantDate": entity.transplantDate = stringValue(value); break;
@@ -1033,6 +1175,14 @@ public class LocalDataManager {
                         case "afp": entity.afp = numberAsDouble(value); break;
                         case "farmMetrics/marketValue":
                         case "marketValue": entity.marketValue = numberAsDouble(value); break;
+                        case "farmMetrics/estimatedYieldKg":
+                        case "estimatedYieldKg": entity.estimatedYieldKg = numberAsDouble(value); break;
+                        case "farmMetrics/estimatedYieldPerHa":
+                        case "estimatedYieldPerHa": entity.estimatedYieldPerHa = numberAsDouble(value); break;
+                        case "farmMetrics/estimatedHarvestDate":
+                        case "estimatedHarvestDate": entity.estimatedHarvestDate = stringValue(value); break;
+                        case "farmMetrics/costPerKg":
+                        case "costPerKg": entity.costPerKg = numberAsDouble(value); break;
                         case "financeLossPct": entity.financeLossPct = numberAsDouble(value); break;
                         case "phaseBudget1": entity.phaseBudget1 = numberAsDouble(value); break;
                         case "phaseBudget2": entity.phaseBudget2 = numberAsDouble(value); break;
@@ -1063,45 +1213,24 @@ public class LocalDataManager {
                     }
                     entity.lastUpdated = lastUpdated;
                     database.workProgramDao().upsert(entity);
-
-                    if (!isOnline(context)) {
-                        java.util.List<SyncActionEntity> existing =
-                                database.syncActionDao().getForEntity(programId, "work_program");
-                        JSONObject merged = new JSONObject();
-                        boolean protectedAction = false;
-                        for (SyncActionEntity action : existing) {
-                            if ("CREATE".equals(action.action) || "DELETE".equals(action.action)) {
-                                protectedAction = true;
-                                break;
-                            }
-                            if ("UPDATE".equals(action.action) && action.dataJson != null) {
-                                JSONObject prior = new JSONObject(action.dataJson);
-                                java.util.Iterator<String> keys = prior.keys();
-                                while (keys.hasNext()) {
-                                    String key = keys.next();
-                                    merged.put(key, prior.get(key));
-                                }
-                            }
-                        }
-                        if (!protectedAction) {
-                            for (java.util.Map.Entry<String, Object> entry : firebaseFields.entrySet()) {
-                                merged.put(entry.getKey(), entry.getValue());
-                            }
-                            database.syncActionDao().deleteForEntity(programId, "work_program");
-                            database.syncActionDao().insert(new SyncActionEntity(
-                                    userId, "work_program", programId, "UPDATE", merged.toString()));
-                        }
-                    }
+                    Log.d(TAG, "updateProgramFields stored locally " + programId);
+                } else {
+                    Log.e(TAG, "updateProgramFields found no local row for " + programId);
                 }
 
-                Task<Void> firebaseTask = FirebaseDatabase.getInstance()
+                // One direct write. The returned Task finishes with the Room update, not the server ack.
+                firebaseFields.remove("extraJson");
+                FirebaseDatabase.getInstance()
                         .getReference("users")
                         .child(userId)
                         .child("workPrograms")
                         .child(programId)
-                        .updateChildren(firebaseFields);
-                firebaseTask.addOnSuccessListener(aVoid -> result.setResult(null));
-                firebaseTask.addOnFailureListener(result::setException);
+                        .updateChildren(firebaseFields)
+                        .addOnSuccessListener(unused ->
+                                Log.d(TAG, "updateProgramFields firebase ack " + programId))
+                        .addOnFailureListener(error ->
+                                Log.e(TAG, "updateProgramFields firebase failed " + programId, error));
+                result.setResult(null);
             } catch (Exception e) {
                 Log.e(TAG, "Error updating work program fields", e);
                 result.setException(e);
@@ -1112,16 +1241,17 @@ public class LocalDataManager {
     }
 
     public void deleteWorkProgramLocally(String userId, String programId) {
+        if (programId != null) deletedProgramIds.add(programId);
         executorService.execute(() -> {
             try {
                 database.workProgramDao().deleteById(programId);
                 database.taskDao().deleteByProgram(userId, programId);
-                // Add to sync queue
+                database.plantMonitoringDao().deleteByProgram(userId, programId);
+                // Drop leftover queue rows so a legacy CREATE cannot recreate the node.
+                // The caller fires removeValue itself. Older queued DELETEs still drain
+                // when this method was not the one that queued them.
                 database.syncActionDao().deleteForEntity(programId, "work_program");
-                SyncActionEntity syncAction = new SyncActionEntity(
-                    userId, "work_program", programId, "DELETE", null);
-                database.syncActionDao().insert(syncAction);
-                Log.d(TAG, "Deleted work program " + programId + " locally and queued DELETE");
+                Log.d(TAG, "Deleted work program " + programId + " from Room; no DELETE queued");
             } catch (Exception e) {
                 Log.e(TAG, "Error deleting work program locally", e);
             }
@@ -1252,8 +1382,289 @@ public class LocalDataManager {
         return result;
     }
 
+    public WorkProgramEntity getWorkProgramById(String programId) {
+        try {
+            return database.workProgramDao().getById(programId);
+        } catch (Exception e) {
+            Log.e(TAG, "Error reading work program " + programId, e);
+            return null;
+        }
+    }
+
+    /**
+     * Inserts the Room row, then sends one setValue. The callback runs after the insert,
+     * not after the server ack.
+     */
+    public void createProgram(WorkProgramEntity entity, java.util.Map<String, Object> node,
+                              LocalWriteCallback callback) {
+        executorService.execute(() -> {
+            try {
+                if (entity == null || entity.id == null || entity.id.isEmpty() || entity.userId == null) {
+                    throw new IllegalArgumentException("Work program id and user are required");
+                }
+                if (node != null) node.remove("extraJson");
+                entity.lastUpdated = System.currentTimeMillis();
+                database.workProgramDao().upsert(entity);
+                Log.d(TAG, "createProgram local id=" + entity.id);
+                DatabaseReference ref = FirebaseDatabase.getInstance()
+                        .getReference("users")
+                        .child(entity.userId)
+                        .child("workPrograms")
+                        .child(entity.id);
+                ref.setValue(node)
+                        .addOnSuccessListener(unused ->
+                                Log.d(TAG, "createProgram firebase ack " + entity.id))
+                        .addOnFailureListener(error ->
+                                Log.e(TAG, "createProgram firebase failed " + entity.id, error));
+                Log.d(TAG, "createProgram setValue handed to Firebase " + entity.id);
+                if (callback != null) mainHandler.post(callback::onSuccess);
+            } catch (Exception e) {
+                Log.e(TAG, "createProgram local failed", e);
+                if (callback != null) mainHandler.post(() -> callback.onFailure(e));
+            }
+        });
+    }
+
+    /** Room always, Firebase only when the stored rates differ. No server read. */
+    public void saveProgress(String userId, String programId, double completionRate,
+                             double[] phaseCompletion, int currentPhase) {
+        executorService.execute(() -> {
+            try {
+                WorkProgramEntity entity = database.workProgramDao().getById(programId);
+                if (entity == null) {
+                    Log.e(TAG, "saveProgress missing local row " + programId);
+                    return;
+                }
+                boolean changed = entity.completionRate != completionRate;
+                double[] current = new double[] {
+                        entity.phase1Completion, entity.phase2Completion, entity.phase3Completion,
+                        entity.phase4Completion, entity.phase5Completion
+                };
+                for (int i = 0; i < current.length && phaseCompletion != null && i < phaseCompletion.length; i++) {
+                    if (current[i] != phaseCompletion[i]) changed = true;
+                }
+                entity.completionRate = completionRate;
+                if (phaseCompletion != null && phaseCompletion.length >= 5) {
+                    entity.phase1Completion = phaseCompletion[0];
+                    entity.phase2Completion = phaseCompletion[1];
+                    entity.phase3Completion = phaseCompletion[2];
+                    entity.phase4Completion = phaseCompletion[3];
+                    entity.phase5Completion = phaseCompletion[4];
+                }
+                entity.lastUpdated = System.currentTimeMillis();
+                database.workProgramDao().upsert(entity);
+                Log.d(TAG, "saveProgress local " + programId + " changed=" + changed);
+                if (!changed) return;
+                java.util.Map<String, Object> updates = new java.util.HashMap<>();
+                updates.put("completionRate", completionRate);
+                if (phaseCompletion != null) {
+                    for (int i = 0; i < phaseCompletion.length && i < 5; i++) {
+                        updates.put("phase" + (i + 1) + "Completion", phaseCompletion[i]);
+                    }
+                }
+                updates.put("currentPhase", currentPhase);
+                updates.put("lastUpdated", entity.lastUpdated);
+                FirebaseDatabase.getInstance()
+                        .getReference("users").child(userId).child("workPrograms").child(programId)
+                        .updateChildren(updates)
+                        .addOnSuccessListener(unused -> Log.d(TAG, "saveProgress firebase ack " + programId))
+                        .addOnFailureListener(error -> Log.e(TAG, "saveProgress firebase failed " + programId, error));
+            } catch (Exception e) {
+                Log.e(TAG, "saveProgress failed " + programId, e);
+            }
+        });
+    }
+
+    public void saveLoggedExpensesTotal(String programId, double total) {
+        executorService.execute(() -> {
+            try {
+                WorkProgramEntity entity = database.workProgramDao().getById(programId);
+                if (entity == null) {
+                    Log.e(TAG, "saveLoggedExpensesTotal missing local row " + programId);
+                    return;
+                }
+                entity.loggedExpensesTotal = total;
+                entity.lastUpdated = System.currentTimeMillis();
+                database.workProgramDao().upsert(entity);
+                Log.d(TAG, "saveLoggedExpensesTotal " + programId + " " + total);
+            } catch (Exception e) {
+                Log.e(TAG, "saveLoggedExpensesTotal failed " + programId, e);
+            }
+        });
+    }
+
+    public void collectWeatherOrDefer(Context caller, String programId, String plantingDate) {
+        Context app = caller != null ? caller.getApplicationContext() : context;
+        if (programId == null || plantingDate == null) return;
+        if (isOnline(app)) {
+            Log.d(TAG, "collectWeather now " + programId);
+            com.android.tomatoapp.weather.data.WeatherDataCollector
+                    .collectWeatherForProgram(app, programId, plantingDate);
+            return;
+        }
+        android.content.SharedPreferences prefs = app.getSharedPreferences(WEATHER_PREFS, Context.MODE_PRIVATE);
+        Set<String> pending = new HashSet<>(prefs.getStringSet(WEATHER_PENDING_KEY, Collections.emptySet()));
+        pending.add(programId + "|" + plantingDate);
+        prefs.edit().putStringSet(WEATHER_PENDING_KEY, pending).apply();
+        Log.d(TAG, "collectWeather deferred " + programId);
+    }
+
+    public void flushPendingWeather(Context caller) {
+        Context app = caller != null ? caller.getApplicationContext() : context;
+        if (!isOnline(app)) return;
+        android.content.SharedPreferences prefs = app.getSharedPreferences(WEATHER_PREFS, Context.MODE_PRIVATE);
+        Set<String> pending = prefs.getStringSet(WEATHER_PENDING_KEY, Collections.emptySet());
+        if (pending.isEmpty()) return;
+        Set<String> copy = new HashSet<>(pending);
+        prefs.edit().remove(WEATHER_PENDING_KEY).apply();
+        for (String item : copy) {
+            int sep = item.indexOf('|');
+            if (sep <= 0 || sep >= item.length() - 1) continue;
+            String programId = item.substring(0, sep);
+            String plantingDate = item.substring(sep + 1);
+            Log.d(TAG, "collectWeather flush " + programId);
+            com.android.tomatoapp.weather.data.WeatherDataCollector
+                    .collectWeatherForProgram(app, programId, plantingDate);
+        }
+    }
+
+    public static String buildExtraJson(java.util.Map<String, Object> intake,
+                                        java.util.Map<String, Object> placement,
+                                        String placementSource,
+                                        String plantingStartDate) {
+        try {
+            JSONObject root = new JSONObject();
+            if (intake != null) root.put("intake", toJsonValue(intake));
+            if (placement != null) root.put("placement", toJsonValue(placement));
+            if (placementSource != null) root.put("placementSource", placementSource);
+            if (plantingStartDate != null) root.put("plantingStartDate", plantingStartDate);
+            return root.toString();
+        } catch (JSONException e) {
+            Log.e(TAG, "Could not build extraJson", e);
+            return null;
+        }
+    }
+
+    private static Object toJsonValue(Object value) throws JSONException {
+        if (value instanceof java.util.Map) {
+            JSONObject object = new JSONObject();
+            for (java.util.Map.Entry<?, ?> entry : ((java.util.Map<?, ?>) value).entrySet()) {
+                if (entry.getKey() != null) {
+                    object.put(String.valueOf(entry.getKey()), toJsonValue(entry.getValue()));
+                }
+            }
+            return object;
+        }
+        if (value instanceof List) {
+            JSONArray array = new JSONArray();
+            for (Object item : (List<?>) value) array.put(toJsonValue(item));
+            return array;
+        }
+        if (value == null) return JSONObject.NULL;
+        return value;
+    }
+
+    private void mergeExtraJsonIntoNode(java.util.Map<String, Object> data, String extraJson) {
+        if (extraJson == null || extraJson.isEmpty() || data == null) return;
+        try {
+            JSONObject root = new JSONObject(extraJson);
+            java.util.Iterator<String> keys = root.keys();
+            while (keys.hasNext()) {
+                String key = keys.next();
+                if ("extraJson".equals(key)) continue;
+                data.put(key, jsonToFirebase(root.get(key)));
+            }
+        } catch (JSONException e) {
+            Log.e(TAG, "Could not merge extraJson into legacy program write", e);
+        }
+    }
+
+    private Object jsonToFirebase(Object value) throws JSONException {
+        if (value instanceof JSONObject) {
+            java.util.Map<String, Object> map = new java.util.HashMap<>();
+            JSONObject object = (JSONObject) value;
+            java.util.Iterator<String> keys = object.keys();
+            while (keys.hasNext()) {
+                String key = keys.next();
+                map.put(key, jsonToFirebase(object.get(key)));
+            }
+            return map;
+        }
+        if (value instanceof JSONArray) {
+            List<Object> list = new ArrayList<>();
+            JSONArray array = (JSONArray) value;
+            for (int i = 0; i < array.length(); i++) list.add(jsonToFirebase(array.get(i)));
+            return list;
+        }
+        if (JSONObject.NULL.equals(value)) return null;
+        return value;
+    }
+
+    private void applyOfflineColumns(WorkProgramEntity entity, DataSnapshot snapshot) {
+        DataSnapshot intake = snapshot.child("intake");
+        DataSnapshot placement = snapshot.child("placement");
+        DataSnapshot placementAnswers = placement.child("answers");
+        entity.seedsConfirmedDate = firstFilled(
+                entity.seedsConfirmedDate,
+                snapshotString(intake, "seedsConfirmedDate"),
+                snapshotString(placementAnswers, "seedsConfirmedDate"));
+        entity.sowingDate = firstFilled(
+                entity.sowingDate,
+                snapshotString(intake, "sowingDate"),
+                snapshotString(placementAnswers, "sowingDate"));
+        entity.transplantDate = firstFilled(
+                entity.transplantDate,
+                snapshotString(intake, "transplantDate"),
+                snapshotString(placementAnswers, "transplantDate"));
+        entity.stopDate = firstFilled(
+                entity.stopDate,
+                snapshotString(intake, "stopDate"),
+                snapshotString(placementAnswers, "stopDate"));
+
+        String placementDate = snapshotString(placement, "placementDate");
+        if (placementDate == null) placementDate = snapshotString(snapshot, "placementDate");
+        if (placementDate == null) {
+            Object createdAt = placement.child("createdAt").getValue();
+            if (createdAt instanceof Number) {
+                placementDate = new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US)
+                        .format(new java.util.Date(((Number) createdAt).longValue()));
+            }
+        }
+        entity.placementDate = placementDate;
+
+        Object phase = snapshot.child("intakeStartPhase").getValue();
+        if (!(phase instanceof Number)) phase = placement.child("startPhase").getValue();
+        if (!(phase instanceof Number)) phase = snapshot.child("placementStartPhase").getValue();
+        if (!(phase instanceof Number)) phase = intake.child("startPhase").getValue();
+        int startPhase = phase instanceof Number
+                ? Math.max(1, Math.min(5, ((Number) phase).intValue()))
+                : 1;
+        entity.intakeStartPhase = startPhase;
+
+        String plantingStart = snapshotString(snapshot, "plantingStartDate");
+        String source = snapshotString(snapshot, "placementSource");
+        java.util.Map<String, Object> intakeMap = snapshotMap(intake);
+        java.util.Map<String, Object> placementMap = snapshotMap(placement);
+        entity.extraJson = buildExtraJson(intakeMap, placementMap, source, plantingStart);
+    }
+
+    private static String firstFilled(String... values) {
+        if (values == null) return null;
+        for (String value : values) {
+            if (value != null && !value.trim().isEmpty()) return value;
+        }
+        return null;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static java.util.Map<String, Object> snapshotMap(DataSnapshot snapshot) {
+        Object value = snapshot.getValue();
+        if (value instanceof java.util.Map) return (java.util.Map<String, Object>) value;
+        return null;
+    }
+
     // Helper method to parse WorkProgram from Firebase snapshot
-    private WorkProgramEntity parseWorkProgramFromSnapshot(DataSnapshot snapshot, String programId, String userId) {
+    public WorkProgramEntity parseWorkProgramFromSnapshot(DataSnapshot snapshot, String programId, String userId) {
         try {
             String cultivarName = snapshotString(snapshot, "cultivarName");
             if (cultivarName == null) cultivarName = snapshotString(snapshot, "cultivar");
@@ -1342,12 +1753,17 @@ public class LocalDataManager {
             entity.awf = snapshotDouble(snapshot.child("farmMetrics"), "awf");
             entity.afp = snapshotDouble(snapshot.child("farmMetrics"), "afp");
             entity.marketValue = snapshotDouble(snapshot.child("farmMetrics"), "marketValue");
+            entity.estimatedYieldKg = snapshotDouble(snapshot.child("farmMetrics"), "estimatedYieldKg");
+            entity.estimatedYieldPerHa = snapshotDouble(snapshot.child("farmMetrics"), "estimatedYieldPerHa");
+            entity.estimatedHarvestDate = snapshotString(snapshot.child("farmMetrics"), "estimatedHarvestDate");
+            entity.costPerKg = snapshotDouble(snapshot.child("farmMetrics"), "costPerKg");
             entity.financeLossPct = snapshotDouble(snapshot, "financeLossPct");
             entity.phaseBudget1 = snapshotDouble(snapshot, "phaseBudget1");
             entity.phaseBudget2 = snapshotDouble(snapshot, "phaseBudget2");
             entity.phaseBudget3 = snapshotDouble(snapshot, "phaseBudget3");
             entity.phaseBudget4 = snapshotDouble(snapshot, "phaseBudget4");
             entity.phaseBudget5 = snapshotDouble(snapshot, "phaseBudget5");
+            applyOfflineColumns(entity, snapshot);
             return entity;
         } catch (Exception e) {
             Log.e(TAG, "Error parsing work program", e);

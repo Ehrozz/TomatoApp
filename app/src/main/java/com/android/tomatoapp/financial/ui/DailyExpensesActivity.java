@@ -14,6 +14,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.Spinner;
 import android.widget.TextView;
+import android.util.Log;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
@@ -37,6 +38,7 @@ import java.util.Map;
 
 import com.android.tomatoapp.R;
 import com.android.tomatoapp.auth.ui.Login;
+import com.android.tomatoapp.core.network.LocalDataManager;
 import com.android.tomatoapp.core.ui.BaseBottomNavActivity;
 import com.android.tomatoapp.financial.data.DailyExpenseMath;
 import com.android.tomatoapp.settings.data.SettingsPreferences;
@@ -1518,32 +1520,31 @@ public class DailyExpensesActivity extends BaseBottomNavActivity {
         expenses.put("miscellaneous", miscList);
 
             expensesRef.setValue(expenses)
-                    .addOnSuccessListener(aVoid -> {
-                        updateWorkProgramExpenseRollup();
-                        Toast.makeText(this, "Daily expenses saved successfully!", Toast.LENGTH_SHORT).show();
-                    // Mark all equipment items as having locked cost once saved
-                    for (int i = 0; i < equipmentItems.size() && i < equipmentItemViews.size(); i++) {
-                        EquipmentItem item = equipmentItems.get(i);
-                        if (!item.isOwned && item.cost > 0) {
-                            item.isCostLocked = true;
-                            // Update the cost field to be locked in the UI
-                            View itemView = equipmentItemViews.get(i);
-                            EditText etCost = itemView.findViewWithTag("cost_" + i);
-                            if (etCost != null) {
-                                etCost.setEnabled(false);
-                                etCost.setFocusable(false);
-                                etCost.setClickable(false);
-                                etCost.setAlpha(0.6f);
-                            }
-                        }
+                    .addOnSuccessListener(unused -> Log.d("DailyExpenses", "Expense ack " + date))
+                    .addOnFailureListener(error -> Log.e("DailyExpenses", "Expense write failed " + date, error));
+            // Do not wait for the server. Persistence keeps the write until it is acknowledged.
+            if (LocalDataManager.isOnline(this)) {
+                Toast.makeText(this, "Daily expenses saved successfully!", Toast.LENGTH_SHORT).show();
+            } else {
+                Toast.makeText(this, "Saved. Will sync when online", Toast.LENGTH_SHORT).show();
+            }
+            for (int i = 0; i < equipmentItems.size() && i < equipmentItemViews.size(); i++) {
+                EquipmentItem item = equipmentItems.get(i);
+                if (!item.isOwned && item.cost > 0) {
+                    item.isCostLocked = true;
+                    View itemView = equipmentItemViews.get(i);
+                    EditText etCost = itemView.findViewWithTag("cost_" + i);
+                    if (etCost != null) {
+                        etCost.setEnabled(false);
+                        etCost.setFocusable(false);
+                        etCost.setClickable(false);
+                        etCost.setAlpha(0.6f);
                     }
-                    setEditMode(false);
-                    checkAndPromptNextCatchUpPhase();
-                    })
-                    .addOnFailureListener(e -> {
-                        btnSave.setEnabled(true);
-                        Toast.makeText(this, "Error saving expenses: " + e.getMessage(), Toast.LENGTH_SHORT).show();
-                    });
+                }
+            }
+            setEditMode(false);
+            updateWorkProgramExpenseRollup();
+            checkAndPromptNextCatchUpPhase();
     }
 
     /** Overwrite a single program-level total so analytics/finance never append duplicate rows. */
@@ -1560,6 +1561,8 @@ public class DailyExpensesActivity extends BaseBottomNavActivity {
             public void onDataChange(@NonNull com.google.firebase.database.DataSnapshot snapshot) {
                 double total = DailyExpenseMath.sumAllDates(snapshot);
                 dailyRoot.getParent().child("loggedExpensesTotal").setValue(total);
+                LocalDataManager.getInstance(DailyExpensesActivity.this)
+                        .saveLoggedExpensesTotal(programId, total);
             }
 
             @Override

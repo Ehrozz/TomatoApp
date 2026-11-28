@@ -11,9 +11,9 @@
       "type": "SINGLE",
       "filters": [],
       "attributes": [],
-      "versionCode": 20002000,
-      "versionName": "2.0.2",
-      "outputFile": "TomatoApp_v2.0.2.apk"
+      "versionCode": 20003000,
+      "versionName": "2.0.3",
+      "outputFile": "TomatoApp_v2.0.3.apk"
     }
   ],
   "elementType": "File",
@@ -22,14 +22,14 @@
       "minApi": 28,
       "maxApi": 30,
       "baselineProfiles": [
-        "baselineProfiles/1/TomatoApp_v2.0.2.dm"
+        "baselineProfiles/1/TomatoApp_v2.0.3.dm"
       ]
     },
     {
       "minApi": 31,
       "maxApi": 2147483647,
       "baselineProfiles": [
-        "baselineProfiles/0/TomatoApp_v2.0.2.dm"
+        "baselineProfiles/0/TomatoApp_v2.0.3.dm"
       ]
     }
   ],

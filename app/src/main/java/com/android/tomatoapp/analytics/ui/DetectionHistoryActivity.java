@@ -20,6 +20,7 @@ import com.android.tomatoapp.R;
 import com.android.tomatoapp.core.ui.BaseBottomNavActivity;
 import com.android.tomatoapp.detection.data.DetectionHistoryManager;
 import com.android.tomatoapp.detection.ui.DetectionResults;
+import com.android.tomatoapp.detection.utils.ScanResultReader;
 import com.android.tomatoapp.settings.data.SettingsPreferences;
 import com.google.android.material.card.MaterialCardView;
 
@@ -99,10 +100,10 @@ public class DetectionHistoryActivity extends BaseBottomNavActivity {
                 setChipActive(chipAll, true);
             } else if (v == chipDisease) {
                 setChipActive(chipDisease, true);
-                activeFilter = "blight";
+                activeFilter = "infectious";
             } else if (v == chipRipeness) {
                 setChipActive(chipRipeness, true);
-                activeFilter = "ripe";
+                activeFilter = "ripeness-line";
             } else if (v == chipHealthy) {
                 setChipActive(chipHealthy, true);
                 filterHealthy = true;
@@ -138,15 +139,24 @@ public class DetectionHistoryActivity extends BaseBottomNavActivity {
         if (historyData == null) return;
         ArrayList<JSONObject> filtered = new ArrayList<>();
         for (JSONObject entry : historyData) {
-            String disease = entry.optString("disease", "").toLowerCase();
-            boolean healthy = disease.contains("healthy");
+            String disease = entry.optString("disease", "");
+            String description = entry.optString("description", "");
+            ScanResultReader.Kind kind = ScanResultReader.kindFrom(disease, description);
 
             if (filterHealthy) {
-                if (healthy) filtered.add(entry);
+                if (kind == ScanResultReader.Kind.HEALTHY) filtered.add(entry);
             } else if (filterUnhealthy) {
-                if (!healthy) filtered.add(entry);
+                if (kind == ScanResultReader.Kind.DISEASE
+                        || kind == ScanResultReader.Kind.DISORDER
+                        || kind == ScanResultReader.Kind.ROTTEN) {
+                    filtered.add(entry);
+                }
+            } else if ("infectious".equals(activeFilter)) {
+                if (ScanResultReader.isInfectiousDisease(disease)) filtered.add(entry);
+            } else if ("ripeness-line".equals(activeFilter)) {
+                if (ScanResultReader.hasRipenessLine(description)) filtered.add(entry);
             } else if (activeFilter != null) {
-                if (disease.contains(activeFilter)) filtered.add(entry);
+                if (disease.toLowerCase(Locale.US).contains(activeFilter)) filtered.add(entry);
             } else {
                 filtered.add(entry);
             }
@@ -205,8 +215,6 @@ public class DetectionHistoryActivity extends BaseBottomNavActivity {
                 String cultivar   = entry.optString("cultivar", getString(R.string.detection_cultivar_unspecified));
                 int phase         = entry.optInt("phase", 0);
 
-                boolean isHealthy = disease.toLowerCase().contains("healthy");
-
                 // Title
                 holder.title.setText(disease);
 
@@ -247,37 +255,55 @@ public class DetectionHistoryActivity extends BaseBottomNavActivity {
                     holder.confidenceText.setText(accuracy.isEmpty() ? "" : accuracy + " confident");
                 }
 
-                // Scan-type tag (infer from disease name)
+                // Scan-type tag. Fruit Cracking is a fruit condition, not a ripeness scan.
                 if (holder.scanTypeText != null) {
-                    String lower = disease.toLowerCase();
-                    if (lower.contains("ripe") || lower.contains("fruit")) {
-                        holder.scanTypeText.setText("Ripeness");
-                    } else if (lower.contains("pest") || lower.contains("mite") || lower.contains("fly")) {
-                        holder.scanTypeText.setText("Pest");
-                    } else {
-                        holder.scanTypeText.setText("Disease");
-                    }
+                    holder.scanTypeText.setText(ScanResultReader.scanTypeTag(disease, description));
                 }
 
-                // Result-status tag + accent bar
-                int accentColor = isHealthy
-                        ? getResources().getColor(R.color.fresh_green, getTheme())
-                        : getResources().getColor(R.color.tomato_red, getTheme());
+                ScanResultReader.Kind kind = ScanResultReader.kindFrom(disease, description);
+                int accentColor;
+                int tagColor;
+                int textColor;
+                String statusLabel;
+                switch (kind) {
+                    case HEALTHY:
+                        accentColor = getResources().getColor(R.color.fresh_green, getTheme());
+                        tagColor = getResources().getColor(R.color.green_light, getTheme());
+                        textColor = getResources().getColor(R.color.sidebar_dark_green, getTheme());
+                        statusLabel = "Healthy";
+                        break;
+                    case DISORDER:
+                        accentColor = getResources().getColor(R.color.warm_orange, getTheme());
+                        tagColor = getResources().getColor(R.color.orange_light, getTheme());
+                        textColor = getResources().getColor(R.color.warm_orange, getTheme());
+                        statusLabel = "Disorder";
+                        break;
+                    case ROTTEN:
+                    case UNKNOWN:
+                        accentColor = getResources().getColor(R.color.muted, getTheme());
+                        tagColor = getResources().getColor(R.color.white, getTheme());
+                        textColor = getResources().getColor(R.color.muted, getTheme());
+                        statusLabel = kind == ScanResultReader.Kind.ROTTEN ? "Rotten" : "Uncertain";
+                        break;
+                    case UNCERTAIN:
+                        accentColor = getResources().getColor(R.color.muted, getTheme());
+                        tagColor = getResources().getColor(R.color.white, getTheme());
+                        textColor = getResources().getColor(R.color.muted, getTheme());
+                        statusLabel = "Unconfirmed";
+                        break;
+                    case DISEASE:
+                    default:
+                        accentColor = getResources().getColor(R.color.tomato_red, getTheme());
+                        tagColor = getResources().getColor(R.color.red_light, getTheme());
+                        textColor = getResources().getColor(R.color.tomato_red, getTheme());
+                        statusLabel = "Disease";
+                        break;
+                }
                 if (holder.statusAccentBar != null) holder.statusAccentBar.setBackgroundColor(accentColor);
+                if (holder.resultStatusTag != null) holder.resultStatusTag.setCardBackgroundColor(tagColor);
                 if (holder.resultStatusText != null) {
-                    holder.resultStatusText.setText(isHealthy ? "✅ Healthy" : "⚠ Infected");
-                }
-                if (holder.resultStatusTag != null) {
-                    holder.resultStatusTag.setCardBackgroundColor(
-                            isHealthy
-                                    ? getResources().getColor(R.color.green_light, getTheme())
-                                    : getResources().getColor(R.color.red_light, getTheme()));
-                }
-                if (holder.resultStatusText != null) {
-                    holder.resultStatusText.setTextColor(
-                            isHealthy
-                                    ? getResources().getColor(R.color.sidebar_dark_green, getTheme())
-                                    : getResources().getColor(R.color.tomato_red, getTheme()));
+                    holder.resultStatusText.setText(statusLabel);
+                    holder.resultStatusText.setTextColor(textColor);
                 }
 
                 // Load image

@@ -55,6 +55,7 @@ public class ResearchExporter {
             writer.append("Program ID,Cultivar,Planting Date,Harvest Date,Area (hectare),Season,Season Month,Is Off-Season,");
             writer.append("Projected Income (PHP),Projected Expenses (PHP),Net Profit (PHP),");
             writer.append("Adjusted Income (PHP),Adjusted Expenses (PHP),Adjusted Profit (PHP),");
+            writer.append("Plants Planted,Estimated Yield (kg),Estimated Yield (kg/hectare),Estimated Harvest Date,Cost per kg (PHP),");
             writer.append("Actual Yield (kg/hectare),Total Yield (kg),Completion Rate (%),");
             writer.append("Total Tasks,Completed Tasks,Missed Tasks,Skipped Tasks,");
             writer.append("Phase 1 Completion (%),Phase 2 Completion (%),Phase 3 Completion (%),");
@@ -78,6 +79,11 @@ public class ResearchExporter {
                 writer.append(String.format(Locale.getDefault(), "%.2f", program.adjustedExpenses)).append(",");
                 double adjustedProfit = program.adjustedIncome - program.adjustedExpenses;
                 writer.append(String.format(Locale.getDefault(), "%.2f", adjustedProfit)).append(",");
+                writer.append(String.valueOf(program.plantCount)).append(",");
+                writer.append(String.format(Locale.getDefault(), "%.2f", program.estimatedYieldKg)).append(",");
+                writer.append(String.format(Locale.getDefault(), "%.2f", program.estimatedYieldPerHa)).append(",");
+                writer.append(escapeCsv(program.estimatedHarvestDate)).append(",");
+                writer.append(String.format(Locale.getDefault(), "%.2f", program.costPerKg)).append(",");
                 writer.append(String.format(Locale.getDefault(), "%.2f", program.actualYield)).append(",");
                 writer.append(String.format(Locale.getDefault(), "%.2f", program.totalYield)).append(",");
                 writer.append(String.format(Locale.getDefault(), "%.2f", program.completionRate)).append(",");
@@ -125,6 +131,7 @@ public class ResearchExporter {
             // Write CSV header with weather columns
             writer.append("Program ID,Cultivar,Planting Date,Harvest Date,Area (hectare),Season,Season Month,Is Off-Season,");
             writer.append("Projected Income (PHP),Projected Expenses (PHP),Net Profit (PHP),");
+            writer.append("Plants Planted,Estimated Yield (kg),Estimated Yield (kg/hectare),Estimated Harvest Date,Cost per kg (PHP),");
             writer.append("Actual Yield (kg/hectare),Total Yield (kg),Completion Rate (%),");
             writer.append("Avg Temperature (°C),Avg Min Temp (°C),Avg Max Temp (°C),");
             writer.append("Total Precipitation (mm),Avg Humidity (%),");
@@ -147,6 +154,11 @@ public class ResearchExporter {
                 writer.append(String.format(Locale.getDefault(), "%.2f", program.projectedExpenses)).append(",");
                 double netProfit = program.projectedIncome - program.projectedExpenses;
                 writer.append(String.format(Locale.getDefault(), "%.2f", netProfit)).append(",");
+                writer.append(String.valueOf(program.plantCount)).append(",");
+                writer.append(String.format(Locale.getDefault(), "%.2f", program.estimatedYieldKg)).append(",");
+                writer.append(String.format(Locale.getDefault(), "%.2f", program.estimatedYieldPerHa)).append(",");
+                writer.append(escapeCsv(program.estimatedHarvestDate)).append(",");
+                writer.append(String.format(Locale.getDefault(), "%.2f", program.costPerKg)).append(",");
                 writer.append(String.format(Locale.getDefault(), "%.2f", program.actualYield)).append(",");
                 writer.append(String.format(Locale.getDefault(), "%.2f", program.totalYield)).append(",");
                 writer.append(String.format(Locale.getDefault(), "%.2f", program.completionRate)).append(",");
@@ -162,7 +174,7 @@ public class ResearchExporter {
                     writer.append(String.format(Locale.getDefault(), "%.2f", weather.maxDailyPrecipitation)).append(",");
                     writer.append(String.valueOf(weather.daysTracked)).append("\n");
                 } else {
-                    writer.append(",,,,,,,,,\n"); // Adjusted to match 9 weather columns
+                    writer.append(",,,,,,,,\n");
                 }
             }
             

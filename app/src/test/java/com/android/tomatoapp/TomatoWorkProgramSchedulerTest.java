@@ -118,13 +118,13 @@ public class TomatoWorkProgramSchedulerTest {
             List<ScheduledTask> tasks = TomatoWorkProgramScheduler.generate(input, transplant.plusDays(70));
 
             ScheduledTask install = find(tasks, "trellis-install");
-            ScheduledTask tie = find(tasks, "trellis-tie");
             ScheduledTask third = find(tasks, "side-dress-3");
-            assertEquals(transplant.plusDays(30), install.startDate);
-            assertEquals(transplant.plusDays(36), install.endDate);
-            assertEquals(transplant.plusDays(37), tie.startDate);
+            assertEquals(transplant.plusDays(7), install.startDate);
+            assertEquals(transplant.plusDays(13), install.endDate);
+            assertTrue(tasks.stream().noneMatch(task -> task.id.startsWith("trellis-adjust")));
             assertEquals(transplant.plusDays(35), third.startDate);
-            assertEquals(transplant.plusDays(41), third.endDate);
+            assertEquals(transplant.plusDays(42), third.endDate);
+            assertEquals(2, third.phase);
     }
 
     @Test
@@ -140,8 +140,12 @@ public class TomatoWorkProgramSchedulerTest {
     public void phaseFiveMaintenanceContinuesUntilStopDate() {
         LocalDate transplant = START.plusDays(30);
         LocalDate stop = transplant.plusDays(100);
+        LocalDate p3 = transplant.plusDays(14);
+        LocalDate p4 = transplant.plusDays(28);
+        LocalDate p5 = transplant.plusDays(42);
         TomatoWorkProgramScheduler.Input input = new TomatoWorkProgramScheduler.Input(
-                START, 1.0, "Indeterminate", START, START, transplant, stop);
+                START, 1.0, "Indeterminate", START, START, transplant, stop,
+                null, TomatoWorkProgramScheduler.DEFAULT_HECTARES_PER_PLOWING_DAY, 0, p3, p4, p5);
         List<ScheduledTask> tasks = TomatoWorkProgramScheduler.generate(input);
         ScheduledTask lastWater = null;
         for (ScheduledTask task : tasks) {
@@ -150,7 +154,7 @@ public class TomatoWorkProgramSchedulerTest {
 
         assertTrue(lastWater != null);
         assertTrue(!lastWater.startDate.isAfter(stop));
-        assertEquals(2, lastWater.frequencyDays);
+        assertEquals(1, lastWater.frequencyDays);
     }
 
     @Test
@@ -182,12 +186,44 @@ public class TomatoWorkProgramSchedulerTest {
         LocalDate transplant = START.plusDays(10);
         assertEquals(2, com.android.tomatoapp.task.data.TaskSchedule.getPhaseNumber(
                 START, transplant, null, transplant.plusDays(27)));
+        assertEquals(2, com.android.tomatoapp.task.data.TaskSchedule.getPhaseNumber(
+                START, transplant, null, transplant.plusDays(80)));
+        LocalDate p3 = transplant.plusDays(20);
+        LocalDate p4 = transplant.plusDays(40);
+        LocalDate p5 = transplant.plusDays(60);
         assertEquals(3, com.android.tomatoapp.task.data.TaskSchedule.getPhaseNumber(
-                START, transplant, null, transplant.plusDays(28)));
+                START, transplant, null, p3, p3, p4, p5));
         assertEquals(4, com.android.tomatoapp.task.data.TaskSchedule.getPhaseNumber(
-                START, transplant, null, transplant.plusDays(56)));
+                START, transplant, null, p4, p3, p4, p5));
         assertEquals(5, com.android.tomatoapp.task.data.TaskSchedule.getPhaseNumber(
-                START, transplant, null, transplant.plusDays(84)));
+                START, transplant, null, p5, p3, p4, p5));
+    }
+
+    @Test
+    public void scansInPhasesTwoAndThreeAreMondayAndThursday() {
+        LocalDate transplant = LocalDate.of(2026, 11, 2);
+        LocalDate phase3 = LocalDate.of(2026, 11, 16);
+        TomatoWorkProgramScheduler.Input input = new TomatoWorkProgramScheduler.Input(
+                transplant.minusDays(20), 1.0, "Determinate", transplant.minusDays(20),
+                transplant.minusDays(18), transplant, null,
+                null, 0.10, 0, phase3, null, null);
+        List<ScheduledTask> tasks = TomatoWorkProgramScheduler.generate(input, phase3.plusDays(14));
+        boolean sawMonday = false;
+        boolean sawThursday = false;
+        for (ScheduledTask task : tasks) {
+            if (task.id.startsWith("monitor-2-") || task.id.startsWith("monitor-3-")) {
+                java.time.DayOfWeek day = task.startDate.getDayOfWeek();
+                assertTrue(day == java.time.DayOfWeek.MONDAY || day == java.time.DayOfWeek.THURSDAY);
+                if (day == java.time.DayOfWeek.MONDAY) sawMonday = true;
+                if (day == java.time.DayOfWeek.THURSDAY) sawThursday = true;
+                assertEquals("twice a week (Mon and Thu)", task.details);
+            }
+            if (task.id.startsWith("monitor-4-")) {
+                throw new AssertionError("phase 4 scan without a phase 4 date");
+            }
+        }
+        assertTrue(sawMonday);
+        assertTrue(sawThursday);
     }
 
     private static ScheduledTask find(List<ScheduledTask> tasks, String prefix) {

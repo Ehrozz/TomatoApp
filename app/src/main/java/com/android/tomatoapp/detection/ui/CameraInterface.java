@@ -6,6 +6,7 @@ import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Matrix;
+import android.graphics.Rect;
 import android.media.ExifInterface;
 import android.media.MediaScannerConnection;
 import android.net.ConnectivityManager;
@@ -17,6 +18,9 @@ import android.text.TextUtils;
 import android.util.Log;
 import android.view.Menu;
 import android.view.MenuItem;
+import android.view.MotionEvent;
+import android.view.ScaleGestureDetector;
+import android.view.Surface;
 import android.view.View;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
@@ -28,16 +32,30 @@ import android.widget.Toast;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.camera.core.Camera;
 import androidx.camera.core.CameraSelector;
+import androidx.camera.core.FocusMeteringAction;
 import androidx.camera.core.ImageCapture;
 import androidx.camera.core.ImageCaptureException;
+import androidx.camera.core.MeteringPoint;
+import androidx.camera.core.MeteringPointFactory;
 import androidx.camera.core.Preview;
+import androidx.camera.core.UseCaseGroup;
+import androidx.camera.core.ViewPort;
+import androidx.camera.core.ZoomState;
 import androidx.camera.lifecycle.ProcessCameraProvider;
 import androidx.camera.view.PreviewView;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
 
+import com.android.tomatoapp.detection.DetectionThresholds;
+import com.android.tomatoapp.detection.fruit.FruitFusionEngine;
+import com.android.tomatoapp.detection.fruit.FruitScanRunner;
+import com.android.tomatoapp.detection.leaf.LeafDecision;
+import com.android.tomatoapp.detection.leaf.LeafLabels;
+import com.android.tomatoapp.detection.leaf.LeafScanRunner;
+import com.android.tomatoapp.detection.ml.RoiPipeline;
 import com.android.tomatoapp.detection.utils.DetectionStatus;
 import com.android.tomatoapp.detection.utils.DetectionTestLog;
 
@@ -86,11 +104,9 @@ public class CameraInterface extends BaseBottomNavActivity {
     private static final String TAG = "CameraInterface";
     private static final float MIN_ACCEPTED_CONFIDENCE = 0.80f;
     private static final float MIN_PREDICTION_MARGIN = 0.15f;
-    private static final float FRUIT_MIN_CONFIDENCE = 0.70f;
-    private static final float FRUIT_MIN_MARGIN = 0.15f;
-    private static final float FRUIT_NON_TOMATO_P = 0.40f;
     private static final float PEST_MIN_CONFIDENCE = 0.70f;
     private static final float PEST_MIN_MARGIN = 0.15f;
+    private static final float FRUIT_NON_TOMATO_P = 0.40f;
     private static final float PEST_NOT_PEST_P = 0.40f;
     private static final boolean TEST_LOGGING = true;
     private static final String DETECTION_DISCLAIMER =
@@ -103,10 +119,16 @@ public class CameraInterface extends BaseBottomNavActivity {
 
     private PreviewView previewView;
     private ImageCapture imageCapture;
+    private Camera camera;
+    private ScaleGestureDetector scaleGestureDetector;
+    private boolean pinchZoomed;
     private ProcessCameraProvider cameraProvider;
     private static final int CAMERA_PERMISSION_CODE = 100;
     private Interpreter tflite;
     private final ExecutorService detectionExecutor = Executors.newSingleThreadExecutor();
+    private final FruitScanRunner fruitScanRunner = new FruitScanRunner();
+    private final LeafScanRunner leafScanRunner = new LeafScanRunner();
+    private final RoiPipeline roiPipeline = new RoiPipeline();
     private ArrayList<String> labels;
     private View captureButton;
     private View modelSelectorBtn; // Can be Button or Chip
@@ -269,9 +291,16 @@ public class CameraInterface extends BaseBottomNavActivity {
     }
 
     private String displayName(String rawLabel, HashMap<String, String> labelMapping) {
-        String key = currentModelType == ModelType.LEAVES ? rawLabel.trim() : normalizeLabel(rawLabel);
+        if (currentModelType == ModelType.LEAVES) return LeafLabels.pretty(rawLabel);
+        String key = normalizeLabel(rawLabel);
         String mapped = labelMapping.get(key);
         return mapped != null ? mapped : friendlyLabel(rawLabel, labelMapping);
+    }
+
+    /** Leaf class names go through LeafLabels. Other models keep the file text. */
+    private String classNameForDisplay(String raw) {
+        if (currentModelType == ModelType.LEAVES) return LeafLabels.pretty(raw);
+        return raw == null ? "" : raw.trim();
     }
 
     private int indexOfLabel(String normalizedTarget) {
@@ -468,35 +497,114 @@ public class CameraInterface extends BaseBottomNavActivity {
         cameraProviderFuture.addListener(() -> {
             try {
                 cameraProvider = cameraProviderFuture.get();
-
-                // Set preview scale type to ensure camera feed is visible
-                previewView.setScaleType(PreviewView.ScaleType.FILL_CENTER);
-                
-                // Build preview use case
-                Preview preview = new Preview.Builder()
-                        .build();
-                preview.setSurfaceProvider(previewView.getSurfaceProvider());
-
-                // Build image capture use case
-                imageCapture = new ImageCapture.Builder()
-                        .setTargetRotation(previewView.getDisplay().getRotation())
-                        .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
-                        .build();
-
-                // Select back camera (or front if back is not available)
-                CameraSelector cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA;
-
-                // Unbind all use cases before rebinding
-                cameraProvider.unbindAll();
-                
-                // Bind use cases to lifecycle - this ensures camera automatically starts/stops with activity lifecycle
-                cameraProvider.bindToLifecycle(this, cameraSelector, preview, imageCapture);
-
+                previewView.post(this::bindWhenLaidOut);
             } catch (ExecutionException | InterruptedException e) {
                 Log.e(TAG, "Error starting camera", e);
                 Toast.makeText(this, "Failed to start camera: " + e.getMessage(), Toast.LENGTH_LONG).show();
             }
         }, ContextCompat.getMainExecutor(this));
+    }
+
+    private void bindWhenLaidOut() {
+        if (isDestroyed()) return;
+        if (previewView.getWidth() > 0 && previewView.getHeight() > 0) {
+            bindCameraUseCases();
+            return;
+        }
+        previewView.getViewTreeObserver().addOnGlobalLayoutListener(
+                new android.view.ViewTreeObserver.OnGlobalLayoutListener() {
+                    @Override
+                    public void onGlobalLayout() {
+                        if (previewView.getWidth() <= 0 || previewView.getHeight() <= 0) return;
+                        previewView.getViewTreeObserver().removeOnGlobalLayoutListener(this);
+                        bindCameraUseCases();
+                    }
+                });
+    }
+
+    /**
+     * Binds preview and capture through one ViewPort so the saved photo matches the preview framing.
+     * Pinch changes zoom. A tap focuses and does not capture.
+     */
+    private void bindCameraUseCases() {
+        if (cameraProvider == null || isDestroyed()) return;
+        try {
+            previewView.setScaleType(PreviewView.ScaleType.FILL_CENTER);
+
+            Preview preview = new Preview.Builder().build();
+            preview.setSurfaceProvider(previewView.getSurfaceProvider());
+
+            int rotation = previewView.getDisplay() != null
+                    ? previewView.getDisplay().getRotation()
+                    : Surface.ROTATION_0;
+            imageCapture = new ImageCapture.Builder()
+                    .setTargetRotation(rotation)
+                    .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                    .build();
+
+            CameraSelector cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA;
+            UseCaseGroup.Builder group = new UseCaseGroup.Builder()
+                    .addUseCase(preview)
+                    .addUseCase(imageCapture);
+            ViewPort viewPort = previewView.getViewPort();
+            if (viewPort != null) {
+                group.setViewPort(viewPort);
+            }
+
+            cameraProvider.unbindAll();
+            camera = cameraProvider.bindToLifecycle(this, cameraSelector, group.build());
+            installCameraControls();
+        } catch (Exception e) {
+            Log.e(TAG, "Error starting camera", e);
+            Toast.makeText(this, "Failed to start camera: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void installCameraControls() {
+        if (scaleGestureDetector == null) {
+            scaleGestureDetector = new ScaleGestureDetector(this,
+                    new ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                        @Override
+                        public boolean onScale(ScaleGestureDetector detector) {
+                            pinchZoomed = true;
+                            applyZoom(detector.getScaleFactor());
+                            return true;
+                        }
+                    });
+            previewView.setOnTouchListener((view, event) -> {
+                if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                    pinchZoomed = false;
+                }
+                scaleGestureDetector.onTouchEvent(event);
+                if (event.getActionMasked() == MotionEvent.ACTION_UP && !pinchZoomed) {
+                    focusAt(event.getX(), event.getY());
+                }
+                return true;
+            });
+        }
+    }
+
+    private void applyZoom(float scaleFactor) {
+        if (camera == null) return;
+        ZoomState zoom = camera.getCameraInfo().getZoomState().getValue();
+        if (zoom == null) return;
+        float ratio = zoom.getZoomRatio() * scaleFactor;
+        if (ratio < zoom.getMinZoomRatio()) ratio = zoom.getMinZoomRatio();
+        if (ratio > zoom.getMaxZoomRatio()) ratio = zoom.getMaxZoomRatio();
+        camera.getCameraControl().setZoomRatio(ratio);
+    }
+
+    /** Tap-to-focus. This does not take a picture. */
+    private void focusAt(float x, float y) {
+        if (camera == null) return;
+        try {
+            MeteringPointFactory factory = previewView.getMeteringPointFactory();
+            MeteringPoint point = factory.createPoint(x, y);
+            FocusMeteringAction action = new FocusMeteringAction.Builder(point).build();
+            camera.getCameraControl().startFocusAndMetering(action);
+        } catch (Exception e) {
+            Log.d(TAG, "Tap to focus failed", e);
+        }
     }
 
     private String scanDate() {
@@ -788,7 +896,242 @@ public class CameraInterface extends BaseBottomNavActivity {
         return applySoftmax(output[0]);
     }
 
+    /**
+     * Fruit scans use the ripeness and condition models. Leaf and pest scans stay on the path below.
+     */
+    private HashMap<String, String> runFruitDetection(Uri imageUri) {
+        HashMap<String, String> results = new HashMap<>();
+        Bitmap bitmap = null;
+        Bitmap modelInput = null;
+        try {
+            bitmap = decodeImage(imageUri);
+            if (bitmap == null) {
+                results.put("title", "Image Error");
+                results.put("accuracy", "0%");
+                results.put("accepted", "false");
+                results.put("outcome", "FAILED");
+                results.put("description", "Failed to decode image. Please ensure the image is valid.");
+                results.put("rejectionReason", results.get("description"));
+                results.put("statusTitle", "Scan Failed");
+                return results;
+            }
+
+            // ROI crop and blur stay in memory. The file at imageUri is the original photo.
+            RoiPipeline.RoiInput roi = roiPipeline.prepare(bitmap);
+            modelInput = roi.bitmap;
+            putRoi(results, roi);
+            float luminance = roi.luminance;
+            FruitScanRunner.Scan scan = fruitScanRunner.analyze(this, modelInput);
+            if (scan.error != null || scan.fusion == null) {
+                String reason = scan.error == null ? "Fruit detection failed." : scan.error;
+                results.put("title", "Model Error");
+                results.put("accuracy", "0%");
+                results.put("accepted", "false");
+                results.put("status", "FAILED");
+                results.put("statusTitle", "Scan Failed");
+                results.put("rejectionReason", reason);
+                results.put("description", reason);
+                results.put("outcome", "FAILED");
+                return results;
+            }
+
+            putFruitLog(results, scan);
+            FruitFusionEngine.Result fusion = scan.fusion;
+            boolean poorImage = luminance < 40f || luminance > 220f;
+            boolean accepted = fusion.accepted && !poorImage;
+            results.put("accepted", String.valueOf(accepted));
+            results.put("status", poorImage ? "POOR_IMAGE" : fusion.status);
+            results.put("statusTitle", poorImage ? "Poor Image Quality" : fusion.statusTitle);
+            results.put("outcome", poorImage ? "POOR_IMAGE" : fusion.outcome);
+            results.put("warnings", fusion.warnings);
+            results.put("conditionVerdict", fusion.conditionVerdict);
+            results.put("ripenessConfidence", fusion.ripenessConfidence);
+            results.put("conditionConfidence", fusion.conditionConfidence);
+            results.put("neededPercent", "80");
+            results.put("rejectionReason", poorImage
+                    ? "Image is too dark / overexposed. Retake in even daylight."
+                    : fusion.rejectionReason);
+            results.put("topPredictions", scan.topPredictions);
+            if (!accepted) {
+                results.put("accuracy", "0%");
+                results.put("description", results.get("rejectionReason"));
+                return results;
+            }
+
+            results.put("title", fusion.title);
+            results.put("headline", fusion.headline);
+            results.put("accuracy", fusion.accuracy);
+            results.put("conditionType", fusion.conditionType);
+            results.put("severity", fusion.severity);
+            results.put("usability", fusion.usability);
+            results.put("confidenceWarning", fusion.warnings);
+            results.put("recommendation1", fusion.recommendation1);
+            results.put("recommendation2", fusion.recommendation2);
+            results.put("recommendation3", fusion.recommendation3);
+            results.put("notificationTitle", fusion.notificationTitle);
+            results.put("notificationMessage", fusion.notificationMessage);
+            results.put("ripeness", fusion.ripeness);
+            // ripenessConfidence is already stored above so a rejected row still has it.
+
+            DiseaseInfo info = DiseaseData.getDiseaseInfo(fusion.lookupKey);
+            StringBuilder description = new StringBuilder(fusion.description);
+            if (info != null) {
+                description.append("\n\n").append(info.getDescription());
+                results.put("symptoms", info.getSymptoms());
+                results.put("cause", info.getCause());
+                results.put("cure", info.getCure());
+                results.put("prevention", info.getPrevention());
+                results.put("pestTitle", info.getPest());
+                results.put("pestDescription", info.getPestDescription());
+            } else {
+                results.put("symptoms", "");
+                results.put("cause", "");
+                results.put("cure", "");
+                results.put("prevention", "");
+                results.put("pestTitle", "");
+                results.put("pestDescription", "");
+            }
+            description.append("\n\n").append(DETECTION_DISCLAIMER);
+            results.put("description", description.toString());
+        } catch (Exception e) {
+            Log.e(TAG, "Fruit detection failed", e);
+            results.put("accepted", "false");
+            results.put("title", "Scan Failed");
+            results.put("accuracy", "0%");
+            results.put("status", "FAILED");
+            results.put("statusTitle", "Scan Failed");
+            results.put("outcome", "FAILED");
+            results.put("rejectionReason", "The image could not be analyzed reliably.");
+            results.put("description", results.get("rejectionReason"));
+        } finally {
+            if (modelInput != null && modelInput != bitmap && !modelInput.isRecycled()) modelInput.recycle();
+            if (bitmap != null && !bitmap.isRecycled()) bitmap.recycle();
+        }
+        return results;
+    }
+
+    /**
+     * Leaf scans use leaf_model.tflite. No ripeness line is written.
+     * The pest model is the only one left on the older path below.
+     */
+    private HashMap<String, String> runLeafDetection(Uri imageUri) {
+        HashMap<String, String> results = new HashMap<>();
+        Bitmap bitmap = null;
+        Bitmap modelInput = null;
+        try {
+            bitmap = decodeImage(imageUri);
+            if (bitmap == null) {
+                results.put("title", "Image Error");
+                results.put("accuracy", "0%");
+                results.put("accepted", "false");
+                results.put("status", "FAILED");
+                results.put("statusTitle", "Scan Failed");
+                results.put("description", "Failed to decode image. Please ensure the image is valid.");
+                results.put("rejectionReason", results.get("description"));
+                return results;
+            }
+            // ROI crop and blur stay in memory. The file at imageUri is the original photo.
+            RoiPipeline.RoiInput roi = roiPipeline.prepare(bitmap);
+            modelInput = roi.bitmap;
+            putRoi(results, roi);
+            LeafScanRunner.Scan scan = leafScanRunner.analyze(this, modelInput);
+            if (scan.error != null || scan.decision == null) {
+                String reason = scan.error == null ? "Leaf detection failed." : scan.error;
+                results.put("title", "Model Error");
+                results.put("accuracy", "0%");
+                results.put("accepted", "false");
+                results.put("status", "FAILED");
+                results.put("statusTitle", "Scan Failed");
+                results.put("rejectionReason", reason);
+                results.put("description", reason);
+                return results;
+            }
+            LeafDecision.Result decision = scan.decision;
+            float lead = decision.topProbability - decision.secondProbability;
+            results.put("accepted", String.valueOf(decision.accepted));
+            results.put("status", decision.status);
+            results.put("statusTitle", decision.statusTitle);
+            results.put("rejectionReason", decision.rejectionReason);
+            results.put("top1Name", decision.topLabel);
+            results.put("top1Prob", String.format(Locale.US, "%.4f", decision.topProbability));
+            results.put("top2Name", decision.secondLabel);
+            results.put("top2Prob", String.format(Locale.US, "%.4f", decision.secondProbability));
+            results.put("lead", String.format(Locale.US, "%.4f", lead));
+            results.put("minConfidence", "0.80");
+            results.put("minLead", "0.15");
+            results.put("topPredictions", scan.topPredictions);
+            if (!decision.accepted) {
+                results.put("accuracy", "0%");
+                results.put("description", decision.rejectionReason);
+                return results;
+            }
+            results.put("title", decision.title);
+            results.put("headline", decision.title);
+            results.put("accuracy", String.format(Locale.US, "%.1f%%", decision.topProbability * 100f));
+            results.put("conditionType", decision.conditionType);
+            results.put("notificationTitle", decision.notificationTitle);
+            results.put("notificationMessage", decision.notificationMessage);
+            DiseaseInfo info = DiseaseData.getDiseaseInfo(decision.lookupKey);
+            StringBuilder description = new StringBuilder(decision.title);
+            if (info != null) {
+                description.append("\n\n").append(info.getDescription());
+                results.put("symptoms", info.getSymptoms());
+                results.put("cause", info.getCause());
+                results.put("cure", info.getCure());
+                results.put("prevention", info.getPrevention());
+                results.put("pestTitle", info.getPest());
+                results.put("pestDescription", info.getPestDescription());
+            }
+            description.append("\n\n").append(DETECTION_DISCLAIMER);
+            results.put("description", description.toString());
+        } catch (Exception e) {
+            Log.e(TAG, "Leaf detection failed", e);
+            results.put("accepted", "false");
+            results.put("title", "Scan Failed");
+            results.put("accuracy", "0%");
+            results.put("status", "FAILED");
+            results.put("statusTitle", "Scan Failed");
+            results.put("rejectionReason", "The image could not be analyzed reliably.");
+            results.put("description", results.get("rejectionReason"));
+        } finally {
+            if (modelInput != null && modelInput != bitmap && !modelInput.isRecycled()) modelInput.recycle();
+            if (bitmap != null && !bitmap.isRecycled()) bitmap.recycle();
+        }
+        return results;
+    }
+
+    /** ROI fields for the results screen and the CSV. The saved photo is unchanged. */
+    private void putRoi(HashMap<String, String> results, RoiPipeline.RoiInput roi) {
+        Rect rect = roi.roiRect;
+        results.put("roiRect", rect == null ? ""
+                : rect.left + "," + rect.top + "," + rect.right + "," + rect.bottom);
+        results.put("roiCropUsed", String.valueOf(roi.cropUsed));
+        results.put("roiBlurred", String.valueOf(roi.blurred));
+        results.put("moveCloser", String.valueOf(roi.moveCloser));
+    }
+
+    private void putFruitLog(HashMap<String, String> results, FruitScanRunner.Scan scan) {
+        results.put("ripenessNorm", scan.ripenessNorm);
+        results.put("conditionNorm", scan.conditionNorm);
+        results.put("ripenessTop1", scan.ripenessTop1);
+        results.put("ripenessTop1Prob", scan.ripenessTop1Prob);
+        results.put("ripenessTop2", scan.ripenessTop2);
+        results.put("ripenessTop2Prob", scan.ripenessTop2Prob);
+        results.put("ripenessProbs", scan.ripenessProbs);
+        results.put("conditionTop1", scan.conditionTop1);
+        results.put("conditionTop1Prob", scan.conditionTop1Prob);
+        results.put("conditionTop2", scan.conditionTop2);
+        results.put("conditionTop2Prob", scan.conditionTop2Prob);
+        results.put("conditionProbs", scan.conditionProbs);
+    }
+
     private HashMap<String, String> runTeachableMachineDetection(Uri imageUri) {
+        if (currentModelType == ModelType.FRUITS) {
+            return runFruitDetection(imageUri);
+        }
+        if (currentModelType == ModelType.LEAVES) {
+            return runLeafDetection(imageUri);
+        }
         HashMap<String, String> results = new HashMap<>();
         try {
             Bitmap bitmap = decodeImage(imageUri);
@@ -805,16 +1148,7 @@ public class CameraInterface extends BaseBottomNavActivity {
                     ? RipenessClassifier.classify(bitmap) : null;
             
             Bitmap resized;
-            if (currentModelType == ModelType.LEAVES) {
-                int cropSize = Math.min(bitmap.getWidth(), bitmap.getHeight());
-                int left = (bitmap.getWidth() - cropSize) / 2;
-                int top = (bitmap.getHeight() - cropSize) / 2;
-                Bitmap cropped = Bitmap.createBitmap(bitmap, left, top, cropSize, cropSize);
-                resized = Bitmap.createScaledBitmap(cropped, 224, 224, true);
-                if (cropped != bitmap) {
-                    cropped.recycle();
-                }
-            } else if (currentModelType == ModelType.FRUITS || currentModelType == ModelType.PEST) {
+            if (currentModelType == ModelType.PEST) {
                 resized = Bitmap.createScaledBitmap(bitmap, 224, 224, true);
             } else {
                 resized = preprocessImage(bitmap, 224, 224);
@@ -853,14 +1187,7 @@ public class CameraInterface extends BaseBottomNavActivity {
                     tflite.close();
                     tflite = null;
                 }
-                String modelName;
-                if (currentModelType == ModelType.FRUITS) {
-                    modelName = "model_fruits.tflite";
-                } else if (currentModelType == ModelType.LEAVES) {
-                    modelName = "model_leaves.tflite";
-                } else {
-                    modelName = "model_pest.tflite";
-                }
+                String modelName = "model_pest.tflite";
                 
                 // Enhanced model loading with error handling
                 try {
@@ -938,23 +1265,23 @@ public class CameraInterface extends BaseBottomNavActivity {
             
             // Store top 3 predictions for user reference (always include for transparency)
             StringBuilder topPredictions = new StringBuilder();
-            topPredictions.append("1. ").append(labels.get(topIndices[0]).trim())
+            topPredictions.append("1. ").append(classNameForDisplay(labels.get(topIndices[0])))
                     .append(" (").append(String.format("%.1f%%", topProbs[0] * 100)).append(")");
             if (topProbs.length > 1 && topProbs[1] > 0.05f) {
-                topPredictions.append("\n2. ").append(labels.get(topIndices[1]).trim())
+                topPredictions.append("\n2. ").append(classNameForDisplay(labels.get(topIndices[1])))
                         .append(" (").append(String.format("%.1f%%", topProbs[1] * 100)).append(")");
             }
             if (topProbs.length > 2 && topProbs[2] > 0.05f) {
-                topPredictions.append("\n3. ").append(labels.get(topIndices[2]).trim())
+                topPredictions.append("\n3. ").append(classNameForDisplay(labels.get(topIndices[2])))
                         .append(" (").append(String.format("%.1f%%", topProbs[2] * 100)).append(")");
             }
             results.put("topPredictions", topPredictions.toString());
             
             // Store individual prediction scores for dynamic analysis
-            results.put("primaryPrediction", labels.get(topIndices[0]).trim());
+            results.put("primaryPrediction", classNameForDisplay(labels.get(topIndices[0])));
             results.put("primaryConfidence", String.format("%.1f%%", topProbs[0] * 100));
             if (topProbs.length > 1) {
-                results.put("secondaryPrediction", labels.get(topIndices[1]).trim());
+                results.put("secondaryPrediction", classNameForDisplay(labels.get(topIndices[1])));
                 results.put("secondaryConfidence", String.format("%.1f%%", topProbs[1] * 100));
             }
 
@@ -969,17 +1296,6 @@ public class CameraInterface extends BaseBottomNavActivity {
                 labelMapping.put("sun scald", "Sun Scald");
                 labelMapping.put("worm", "Fruit Worm (Fruit Borer)");
                 labelMapping.put("healthy", "Healthy Tomato");
-            } else if (currentModelType == ModelType.LEAVES) {
-                labelMapping.put("Tomato___Bacterial_spot", "Bacterial Spot (Xanthomonas spp.)");
-                labelMapping.put("Tomato___Early_blight", "Early Blight (Alternaria solani)");
-                labelMapping.put("Tomato___Late_blight", "Late Blight (Phytophthora infestans)");
-                labelMapping.put("Tomato___Leaf_Mold", "Leaf Mold (Passalora fulva)");
-                labelMapping.put("Tomato___Spider_mites Two-spotted_spider_mite",
-                        "Spider Mites (Tetranychus urticae)");
-                labelMapping.put("Tomato___Tomato_Yellow_Leaf_Curl_Virus",
-                        "Tomato Leaf Curl Virus (TLCV)");
-                labelMapping.put("Tomato___Tomato_mosaic_virus", "Tomato Mosaic Virus (ToMV)");
-                labelMapping.put("Tomato___healthy", "Healthy Tomato");
             } else {
                 labelMapping.put("fruites for pest", "No Pest (Fruit)");
                 labelMapping.put("leaves for pest", "No Pest (Leaf)");
@@ -993,25 +1309,29 @@ public class CameraInterface extends BaseBottomNavActivity {
                 labelMapping.put("worms", "Worms");
             }
 
-            String mappingKey = currentModelType == ModelType.LEAVES
-                    ? rawLabel : normalizeLabel(rawLabel);
-            String mappedLabel = labelMapping.getOrDefault(mappingKey, rawLabel);
+            String mappedLabel;
+            if (currentModelType == ModelType.LEAVES) {
+                mappedLabel = LeafLabels.pretty(rawLabel);
+            } else {
+                String mappingKey = normalizeLabel(rawLabel);
+                mappedLabel = labelMapping.getOrDefault(mappingKey, rawLabel);
+                // If not found in mapping, capitalize first letter of each word
+                if (mappedLabel.equals(rawLabel)) {
+                    String[] words = rawLabel.split("\\s+");
+                    StringBuilder sb = new StringBuilder();
+                    for (String word : words) {
+                        if (sb.length() > 0) sb.append(" ");
+                        if (word.length() > 0) {
+                            sb.append(word.substring(0, 1).toUpperCase()).append(word.substring(1));
+                        }
+                    }
+                    mappedLabel = sb.toString();
+                }
+            }
             if (currentModelType == ModelType.LEAVES && "non-tomato".equals(rawLabel)) {
                 results.put("accepted", "false");
                 results.put("rejectionReason",
                         "This doesn't look like a tomato leaf. Please frame a single tomato leaf.");
-            }
-            // If not found in mapping, capitalize first letter of each word
-            if (mappedLabel.equals(rawLabel)) {
-                String[] words = rawLabel.split("\\s+");
-                StringBuilder sb = new StringBuilder();
-                for (String word : words) {
-                    if (sb.length() > 0) sb.append(" ");
-                    if (word.length() > 0) {
-                        sb.append(word.substring(0, 1).toUpperCase()).append(word.substring(1));
-                    }
-                }
-                mappedLabel = sb.toString();
             }
 
             String top1Name = displayName(labels.get(topIndices[0]), labelMapping);
@@ -1034,9 +1354,8 @@ public class CameraInterface extends BaseBottomNavActivity {
                     status = DetectionStatus.POOR_IMAGE;
                     results.put("rejectionReason", "Image is too dark / overexposed. Retake in even daylight.");
                 } else {
-                    minConfUsed = "worm".equals(topLabel) ? 0.60f
-                            : ("anthracnose".equals(topLabel) || "cracks".equals(topLabel) ? 0.65f : FRUIT_MIN_CONFIDENCE);
-                    minLeadUsed = FRUIT_MIN_MARGIN;
+                    minConfUsed = DetectionThresholds.CONFIDENCE_THRESHOLD;
+                    minLeadUsed = DetectionThresholds.WORDING_MARGIN;
                     status = DetectionStatus.fromScores(maxProb, secondProb, minConfUsed, minLeadUsed);
                 }
             } else if (currentModelType == ModelType.PEST) {
@@ -1087,15 +1406,15 @@ public class CameraInterface extends BaseBottomNavActivity {
             // Build comprehensive prediction analysis
             StringBuilder predictionAnalysis = new StringBuilder();
             predictionAnalysis.append("📊 Model Prediction Analysis:\n\n");
-            predictionAnalysis.append("Primary Detection: ").append(labels.get(topIndices[0]).trim())
+            predictionAnalysis.append("Primary Detection: ").append(classNameForDisplay(labels.get(topIndices[0])))
                     .append(" (").append(String.format("%.1f%%", topProbs[0] * 100)).append(" confidence)\n");
             
             if (topProbs.length > 1 && topProbs[1] > 0.05f) {
-                predictionAnalysis.append("Secondary: ").append(labels.get(topIndices[1]).trim())
+                predictionAnalysis.append("Secondary: ").append(classNameForDisplay(labels.get(topIndices[1])))
                         .append(" (").append(String.format("%.1f%%", topProbs[1] * 100)).append(")\n");
             }
             if (topProbs.length > 2 && topProbs[2] > 0.05f) {
-                predictionAnalysis.append("Tertiary: ").append(labels.get(topIndices[2]).trim())
+                predictionAnalysis.append("Tertiary: ").append(classNameForDisplay(labels.get(topIndices[2])))
                         .append(" (").append(String.format("%.1f%%", topProbs[2] * 100)).append(")\n");
             }
             
@@ -1125,9 +1444,9 @@ public class CameraInterface extends BaseBottomNavActivity {
             
             if (isAmbiguous && maxProb >= threshold) {
                 confidenceWarning = "⚠️ Ambiguous Detection - Multiple similar predictions. " +
-                        "The model suggests " + labels.get(topIndices[0]).trim() + " (" + 
-                        String.format("%.1f%%", topProbs[0] * 100) + ") but " + 
-                        labels.get(topIndices[1]).trim() + " (" + 
+                        "The model suggests " + classNameForDisplay(labels.get(topIndices[0])) + " (" +
+                        String.format("%.1f%%", topProbs[0] * 100) + ") but " +
+                        classNameForDisplay(labels.get(topIndices[1])) + " (" +
                         String.format("%.1f%%", topProbs[1] * 100) + ") is also likely.";
             }
             
@@ -1227,8 +1546,12 @@ public class CameraInterface extends BaseBottomNavActivity {
         }
 
         if (TEST_LOGGING) {
-            DetectionTestLog.append(this, currentModelType.name(),
-                    imageUri.getLastPathSegment(), detectionResults);
+            if (currentModelType == ModelType.FRUITS) {
+                DetectionTestLog.appendFruitV2(this, imageUri.getLastPathSegment(), detectionResults);
+            } else {
+                DetectionTestLog.append(this, currentModelType.name(),
+                        imageUri.getLastPathSegment(), detectionResults);
+            }
         }
 
         if (!isAcceptedDetection(detectionResults)) {
@@ -1288,6 +1611,9 @@ public class CameraInterface extends BaseBottomNavActivity {
         String retake = currentModelType == ModelType.FRUITS ? "one tomato fruit"
                 : currentModelType == ModelType.LEAVES ? "one tomato leaf" : "the pest up close";
         message += "\n\nPlease retake a clear photo of " + retake + ".";
+        if (detectionResults != null && "true".equals(detectionResults.get("moveCloser"))) {
+            message += "\nMove closer to the subject.";
+        }
 
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle(title)
@@ -1403,14 +1729,10 @@ public class CameraInterface extends BaseBottomNavActivity {
 
     private void loadLabels() {
         labels = new ArrayList<>();
-        String labelsFile;
-        if (currentModelType == ModelType.FRUITS) {
-            labelsFile = "fruits_labels.txt";
-        } else if (currentModelType == ModelType.LEAVES) {
-            labelsFile = "leaves_labels.txt";
-        } else {
-            labelsFile = "pest_labels.txt";
+        if (currentModelType != ModelType.PEST) {
+            return;
         }
+        String labelsFile = "pest_labels.txt";
         try (InputStream is = getAssets().open(labelsFile)) {
             byte[] buffer = new byte[is.available()];
             is.read(buffer);
@@ -1514,7 +1836,7 @@ public class CameraInterface extends BaseBottomNavActivity {
             desc.append("The model detected multiple possible conditions with similar confidence:\n");
             for (int i = 0; i < Math.min(3, topProbs.length); i++) {
                 if (topProbs[i] > 0.15f) {
-                    desc.append("• ").append(labels.get(topIndices[i]).trim())
+                    desc.append("• ").append(classNameForDisplay(labels.get(topIndices[i])))
                             .append(": ").append(String.format(Locale.getDefault(), "%.1f%%", topProbs[i] * 100)).append("\n");
                 }
             }
@@ -1667,6 +1989,9 @@ public class CameraInterface extends BaseBottomNavActivity {
     @Override
     protected void onDestroy() {
         detectionExecutor.shutdownNow();
+        fruitScanRunner.close();
+        leafScanRunner.close();
+        roiPipeline.close();
         super.onDestroy();
         // Clean up TensorFlow Lite interpreter
         if (tflite != null) {
