@@ -16,7 +16,7 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 
-final class ExportFileHelper {
+public final class ExportFileHelper {
 
     private ExportFileHelper() {
     }
@@ -36,13 +36,13 @@ final class ExportFileHelper {
     }
 
     /** Removes characters Android does not allow in file names and caps the length. */
-    static String safeFileName(String name) {
+    public static String safeFileName(String name) {
         String cleaned = name.replaceAll("[\\\\/:*?\"<>|]", "_").trim();
         if (cleaned.length() > 100) cleaned = cleaned.substring(0, 100).trim();
         return cleaned;
     }
 
-    static File createExportFile(Context context, String fileName) throws IOException {
+    public static File createExportFile(Context context, String fileName) throws IOException {
         File exportsDir = context.getExternalFilesDir("exports");
         if (exportsDir == null) {
             throw new IOException("External files directory is unavailable");
@@ -53,7 +53,7 @@ final class ExportFileHelper {
         return new File(exportsDir, fileName);
     }
 
-    static void publishToDownloads(Context context, File sourceFile) throws IOException {
+    public static void publishToDownloads(Context context, File sourceFile) throws IOException {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             publishWithMediaStore(context, sourceFile);
         } else {

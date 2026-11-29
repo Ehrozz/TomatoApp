@@ -244,13 +244,15 @@ public class DailyExpensesActivity extends BaseBottomNavActivity {
             return;
         }
 
+        // Catch-up logs for different phases share one calendar date, so each phase gets its own node.
+        String logKey = catchUpPhase > 0 ? date + "_catchup_p" + catchUpPhase : date;
         expensesRef = FirebaseDatabase.getInstance()
                 .getReference("users")
                 .child(currentUser.getUid())
                 .child("workPrograms")
                 .child(programId)
                 .child("dailyExpenses")
-                .child(date);
+                .child(logKey);
 
         // Set up button listeners
         btnEdit.setOnClickListener(v -> enterEditMode());
@@ -265,6 +267,13 @@ public class DailyExpensesActivity extends BaseBottomNavActivity {
         setEditMode(true);
         loadExistingExpenses();
     }
+
+    private static final String[] MISC_OPTIONS = {
+        "Fuel", "Electricity", "Land Permit", "Contingency", "Irrigation Water", "Transportation",
+        "Packaging Materials", "Marketing Expenses", "Insurance", "Loan Interest", "Taxes",
+        "Storage Fees", "Utilities", "Repair/Maintenance", "Foods for Labor",
+        "Miscellaneous Supplies", "Others"
+    };
 
     private void setupKeyboardLayout() {
         View root = findViewById(R.id.main_layout);
@@ -1187,24 +1196,7 @@ public class DailyExpensesActivity extends BaseBottomNavActivity {
         expenseNameLayout.setPadding(0, 0, 0, dpToPx(8));
         Spinner expenseNameSpinner = new Spinner(this);
         expenseNameSpinner.setTag("expenseName_" + index);
-        String[] expenseOptions = {
-            "Fuel",
-            "Electricity",
-            "Land Permit",
-            "Contingency",
-            "Irrigation Water",
-            "Transportation",
-            "Packaging Materials",
-            "Marketing Expenses",
-            "Insurance",
-            "Loan Interest",
-            "Taxes",
-            "Storage Fees",
-            "Utilities",
-            "Repair/Maintenance",
-            "Foods for Labor",
-            "Miscellaneous Supplies"
-        };
+        String[] expenseOptions = MISC_OPTIONS;
         ArrayAdapter<String> expenseAdapter = createBlackSpinnerAdapter(expenseOptions);
         expenseNameSpinner.setAdapter(expenseAdapter);
         
@@ -1969,21 +1961,8 @@ public class DailyExpensesActivity extends BaseBottomNavActivity {
         // Get expense name from Spinner or custom input
         if (expenseNameSpinner != null) {
             int selectedPosition = expenseNameSpinner.getSelectedItemPosition();
-            String[] expenseOptions = {
-                "Fuel",
-                "Electricity",
-                "Irrigation Water",
-                "Transportation",
-                "Marketing Expenses",
-                "Utilities",
-                "Repair/Maintenance",
-                "Foods for Labor",
-                "Miscellaneous Supplies",
-                "Plastic Mulch",
-                "Seedling Trays",
-                "Loan Interest",
-                "Crop Insurance"
-            };
+            String[] expenseOptions = MISC_OPTIONS;
+            
             if (selectedPosition == expenseOptions.length - 1) {
                 // "Others" selected - get from custom input
                 EditText etCustomExpense = itemView.findViewWithTag("customExpense_" + index);

@@ -25,11 +25,15 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.android.tomatoapp.R;
 import com.android.tomatoapp.analytics.data.AnalyticsManager;
 import com.android.tomatoapp.analytics.data.AnalyticsPdfExporter;
+import com.android.tomatoapp.analytics.data.AreaFormat;
+import com.android.tomatoapp.analytics.data.FinanceSummary;
 import com.android.tomatoapp.analytics.data.DiseaseExportGroup;
 import com.android.tomatoapp.analytics.data.ResearchExporter;
 import com.android.tomatoapp.core.ui.BaseBottomNavActivity;
 import com.android.tomatoapp.detection.data.DetectionHistoryManager;
 import com.android.tomatoapp.detection.ui.DetectionResults;
+import com.android.tomatoapp.detection.utils.ScanResultReader;
+import com.android.tomatoapp.detection.utils.ScanSummary;
 import com.android.tomatoapp.financial.ui.CurrentExpensesActivity;
 import com.android.tomatoapp.settings.data.SettingsPreferences;
 import com.android.tomatoapp.workprogram.data.WorkProgramDataHelper;
@@ -55,6 +59,7 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -471,9 +476,12 @@ public class AnalyticsActivity extends BaseBottomNavActivity {
         double totalProfit = 0.0;
         double weightedCompletionSum = 0.0;
         double weightedCompletionArea = 0.0;
+        boolean anySaved = false;
         for (WorkProgramEntity program : programs) {
-            double expenses = program.loggedExpenses > 0 ? program.loggedExpenses : program.adjustedExpenses;
-            totalProfit += (program.adjustedIncome - expenses);
+            FinanceSummary finance = FinanceSummary.of(program);
+            if (!finance.hasProfit()) continue;
+            anySaved = true;
+            totalProfit += finance.profit;
             if (program.areaSize > 0) {
                 weightedCompletionSum += program.completionRate * program.areaSize;
                 weightedCompletionArea += program.areaSize;
@@ -481,6 +489,11 @@ public class AnalyticsActivity extends BaseBottomNavActivity {
                 weightedCompletionSum += program.completionRate;
                 weightedCompletionArea += 1.0;
             }
+        }
+        if (!anySaved) {
+            tvNetProfitStat.setText("₱0.0k");
+            tvCompletionStat.setText("0%");
+            return;
         }
 
         double avgCompletion = weightedCompletionArea > 0 ? weightedCompletionSum / weightedCompletionArea : 0.0;
@@ -520,8 +533,11 @@ public class AnalyticsActivity extends BaseBottomNavActivity {
         Log.d("DiseaseTab", "history=" + diseaseHistory.size() + " programs=" + displayedPrograms.size() + " historyIds=" + historyIdsDebug + " displayedIds=" + displayedIdsDebug);
         if (!diseaseTab) return;
 
-        Map<String, List<JSONObject>> entriesByProgram = new HashMap<>();
-        List<JSONObject> unlinked = new ArrayList<>();
+        Map<String, List<DatedScan>> entriesByProgram = new HashMap<>();
+        List<DatedScan> unlinked = new ArrayList<>();
+        int total = 0;
+        int healthy = 0;
+        int infected = 0;
         for (JSONObject entry : diseaseHistory) {
             String programId = entry.optString("programId", "");
             boolean displayed = false;
@@ -531,33 +547,22 @@ public class AnalyticsActivity extends BaseBottomNavActivity {
                     break;
                 }
             }
+            if (!displayed && (currentCultivarFilter != null || currentSeasonFilter != null)) {
+                continue;
+            }
+            DatedScan scan = new DatedScan(entry);
             if (displayed) {
                 if (!entriesByProgram.containsKey(programId)) {
                     entriesByProgram.put(programId, new ArrayList<>());
                 }
-                entriesByProgram.get(programId).add(entry);
-            } else if (currentCultivarFilter == null && currentSeasonFilter == null) {
-                unlinked.add(entry);
+                entriesByProgram.get(programId).add(scan);
+            } else {
+                unlinked.add(scan);
             }
+            total++;
+            if (scan.summary.kind == ScanResultReader.Kind.HEALTHY) healthy++;
+            else if (scan.summary.kind == ScanResultReader.Kind.DISEASE) infected++;
         }
-
-        int total = 0;
-        int healthy = 0;
-        for (List<JSONObject> entries : entriesByProgram.values()) {
-            total += entries.size();
-            for (JSONObject entry : entries) {
-                if (entry.optString("disease", "").toLowerCase(Locale.US).contains("healthy")) {
-                    healthy++;
-                }
-            }
-        }
-        total += unlinked.size();
-        for (JSONObject entry : unlinked) {
-            if (entry.optString("disease", "").toLowerCase(Locale.US).contains("healthy")) {
-                healthy++;
-            }
-        }
-        int infected = total - healthy;
         tvScanTotal.setText(String.valueOf(total));
         tvScanHealthy.setText(String.format(Locale.US, "%d%%", total == 0 ? 0 : Math.round(healthy * 100f / total)));
         tvScanInfected.setText(String.format(Locale.US, "%d%%", total == 0 ? 0 : Math.round(infected * 100f / total)));
@@ -575,51 +580,70 @@ public class AnalyticsActivity extends BaseBottomNavActivity {
         diseaseListContainer.removeAllViews();
         boolean tableMode = viewModeSpinner.getSelectedItemPosition() == 0;
         for (WorkProgramEntity program : displayedPrograms) {
-            List<JSONObject> entries = entriesByProgram.get(program.id);
+            List<DatedScan> entries = entriesByProgram.get(program.id);
             if (entries == null) entries = new ArrayList<>();
             DiseaseExportGroup group = new DiseaseExportGroup(
+                    program.id != null ? program.id : "",
                     program.cultivarName,
                     program.startingDate != null ? program.startingDate : "N/A",
                     program.areaSize);
-            addDiseaseExportRows(group, entries);
+            List<DatedScan> sorted = newestFirst(entries);
+            addDiseaseExportRows(group, sorted);
             currentDiseaseGroups.add(group);
             diseaseListContainer.addView(buildDiseaseCard(
                     program.id,
                     program.cultivarName,
-                    String.format(Locale.getDefault(), "Start: %s | Area: %.2f ha",
-                            program.startingDate != null ? program.startingDate : "N/A", program.areaSize),
-                    entries,
+                    "Start: " + (program.startingDate != null ? program.startingDate : "N/A")
+                            + " | Area: " + AreaFormat.label(program.areaSize),
+                    group,
+                    sorted,
                     tableMode));
         }
         if (!unlinked.isEmpty()) {
-            DiseaseExportGroup group = new DiseaseExportGroup("Unlinked scans", "N/A", 0);
-            addDiseaseExportRows(group, unlinked);
+            DiseaseExportGroup group = new DiseaseExportGroup("", "Unlinked scans", "N/A", 0);
+            List<DatedScan> sorted = newestFirst(unlinked);
+            addDiseaseExportRows(group, sorted);
             currentDiseaseGroups.add(group);
             diseaseListContainer.addView(buildDiseaseCard(
                     "unlinked",
                     "Unlinked scans",
                     "Scans not linked to a displayed program",
-                    unlinked,
+                    group,
+                    sorted,
                     tableMode));
         }
     }
 
-    private void addDiseaseExportRows(DiseaseExportGroup group, List<JSONObject> entries) {
-        List<JSONObject> sortedEntries = new ArrayList<>(entries);
-        Collections.sort(sortedEntries, (a, b) -> scanDate(b).compareTo(scanDate(a)));
-        for (JSONObject entry : sortedEntries) {
-            String disease = entry.optString("disease", "Unknown");
-            String status = disease.toLowerCase(Locale.US).contains("healthy") ? "Healthy" : "Infected";
+    private List<DatedScan> newestFirst(List<DatedScan> scans) {
+        List<DatedScan> sorted = new ArrayList<>(scans);
+        Collections.sort(sorted, (a, b) -> scanDate(b.entry).compareTo(scanDate(a.entry)));
+        return sorted;
+    }
+
+    private void addDiseaseExportRows(DiseaseExportGroup group, List<DatedScan> scans) {
+        for (DatedScan scan : scans) {
+            ScanSummary summary = scan.summary;
+            JSONObject entry = scan.entry;
+            String rawDate = scanDate(entry);
             group.rows.add(new DiseaseExportGroup.Row(
-                    displayScanDate(scanDate(entry)),
+                    isoScanDate(rawDate),
+                    displayScanDate(rawDate),
                     entry.optInt("phase", 0),
-                    disease,
-                    status,
-                    entry.optString("accuracy", "0%")));
+                    summary.scanType,
+                    summary.name,
+                    summary.statusLabel,
+                    summary.ripeness,
+                    summary.ripenessConfidence,
+                    summary.contagious,
+                    summary.severity,
+                    summary.confidence,
+                    summary.confidenceBasis,
+                    !entry.optString("confidenceWarning", "").trim().isEmpty()));
         }
     }
 
-    private View buildDiseaseCard(String key, String title, String subtitle, List<JSONObject> entries, boolean tableMode) {
+    private View buildDiseaseCard(String key, String title, String subtitle, DiseaseExportGroup group,
+                                  List<DatedScan> scans, boolean tableMode) {
         com.google.android.material.card.MaterialCardView card =
                 new com.google.android.material.card.MaterialCardView(this);
         LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(
@@ -641,39 +665,7 @@ public class AnalyticsActivity extends BaseBottomNavActivity {
         headerText.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         headerText.addView(diseaseText(title, 16, R.color.text_primary, true));
         headerText.addView(diseaseText(subtitle, 12, R.color.text_secondary, false));
-        String scanSummary = "No scans yet";
-        if (!entries.isEmpty()) {
-            int healthy = 0;
-            double confidenceTotal = 0;
-            int confidenceCount = 0;
-            Map<String, Integer> diseaseCounts = new HashMap<>();
-            for (JSONObject entry : entries) {
-                String disease = entry.optString("disease", "Unknown");
-                if (disease.toLowerCase(Locale.US).contains("healthy")) healthy++;
-                diseaseCounts.put(disease, diseaseCounts.containsKey(disease) ? diseaseCounts.get(disease) + 1 : 1);
-                Double confidence = parseConfidence(entry.optString("accuracy", ""));
-                if (confidence != null) {
-                    confidenceTotal += confidence;
-                    confidenceCount++;
-                }
-            }
-            String topDisease = "Unknown";
-            int topCount = 0;
-            for (Map.Entry<String, Integer> disease : diseaseCounts.entrySet()) {
-                if (disease.getValue() > topCount) {
-                    topDisease = disease.getKey();
-                    topCount = disease.getValue();
-                }
-            }
-            List<JSONObject> sortedEntries = new ArrayList<>(entries);
-            Collections.sort(sortedEntries, (a, b) -> scanDate(b).compareTo(scanDate(a)));
-            double averageConfidence = confidenceCount == 0 ? 0 : confidenceTotal / confidenceCount;
-            scanSummary = String.format(Locale.getDefault(),
-                    "Scans: %d (%d healthy, %d infected) · Avg confidence: %.0f%% · Top: %s · Last scan: %s",
-                    entries.size(), healthy, entries.size() - healthy, averageConfidence, topDisease,
-                    displayScanDate(scanDate(sortedEntries.get(0))));
-        }
-        headerText.addView(diseaseText(scanSummary, 12, R.color.sidebar_dark_green, true));
+        headerText.addView(diseaseText(group.summaryLine(), 12, R.color.sidebar_dark_green, true));
         ImageView arrow = new ImageView(this);
         arrow.setImageResource(android.R.drawable.arrow_down_float);
         arrow.setRotation(expandedDiseaseCards.contains(key) ? 180f : 0f);
@@ -685,49 +677,22 @@ public class AnalyticsActivity extends BaseBottomNavActivity {
         body.setOrientation(LinearLayout.VERTICAL);
         body.setVisibility(expandedDiseaseCards.contains(key) ? View.VISIBLE : View.GONE);
 
-        if (entries.isEmpty()) {
+        if (scans.isEmpty()) {
             body.addView(diseaseText("No scans yet", 12, R.color.sidebar_dark_green, true));
+        } else if (tableMode) {
+            body.addView(diseaseTableHeader());
+            for (int i = 0; i < scans.size(); i++) {
+                body.addView(diseaseScanRow(scans.get(i), group.rows.get(i)));
+                if (i < scans.size() - 1) {
+                    View divider = new View(this);
+                    divider.setLayoutParams(new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT, dp(1)));
+                    divider.setBackgroundColor(getResources().getColor(R.color.divider, null));
+                    body.addView(divider);
+                }
+            }
         } else {
-            int healthy = 0;
-            double confidenceTotal = 0;
-            int confidenceCount = 0;
-            Map<String, Integer> diseaseCounts = new HashMap<>();
-            for (JSONObject entry : entries) {
-                String disease = entry.optString("disease", "Unknown");
-                if (disease.toLowerCase(Locale.US).contains("healthy")) healthy++;
-                diseaseCounts.put(disease, diseaseCounts.containsKey(disease) ? diseaseCounts.get(disease) + 1 : 1);
-                Double confidence = parseConfidence(entry.optString("accuracy", ""));
-                if (confidence != null) {
-                    confidenceTotal += confidence;
-                    confidenceCount++;
-                }
-            }
-            String topDisease = "Unknown";
-            int topCount = 0;
-            for (Map.Entry<String, Integer> disease : diseaseCounts.entrySet()) {
-                if (disease.getValue() > topCount) {
-                    topDisease = disease.getKey();
-                    topCount = disease.getValue();
-                }
-            }
-            List<JSONObject> sortedEntries = new ArrayList<>(entries);
-            Collections.sort(sortedEntries, (a, b) -> scanDate(b).compareTo(scanDate(a)));
-            double averageConfidence = confidenceCount == 0 ? 0 : confidenceTotal / confidenceCount;
-            if (tableMode) {
-                body.addView(diseaseTableHeader());
-                for (int i = 0; i < sortedEntries.size(); i++) {
-                    body.addView(diseaseScanRow(sortedEntries.get(i)));
-                    if (i < sortedEntries.size() - 1) {
-                        View divider = new View(this);
-                        divider.setLayoutParams(new LinearLayout.LayoutParams(
-                                LinearLayout.LayoutParams.MATCH_PARENT, dp(1)));
-                        divider.setBackgroundColor(getResources().getColor(R.color.divider, null));
-                        body.addView(divider);
-                    }
-                }
-            } else {
-                body.addView(diseaseChart(sortedEntries));
-            }
+            body.addView(diseaseChart(group.rows));
         }
         content.addView(body);
         header.setOnClickListener(v -> {
@@ -757,23 +722,37 @@ public class AnalyticsActivity extends BaseBottomNavActivity {
 
     private View diseaseTableHeader() {
         LinearLayout row = diseaseRow();
-        row.addView(diseaseCell("Date", 3f, R.color.text_secondary, true));
-        row.addView(diseaseCell("Phase", 1.5f, R.color.text_secondary, true));
-        row.addView(diseaseCell("Disease", 4f, R.color.text_secondary, true));
-        row.addView(diseaseCell("Confidence", 2.5f, R.color.text_secondary, true));
+        row.addView(diseaseCell("Date", 2.4f, R.color.text_secondary, true));
+        row.addView(diseaseCell("Phase", 1.2f, R.color.text_secondary, true));
+        row.addView(diseaseCell("Result", 3.2f, R.color.text_secondary, true));
+        row.addView(diseaseCell("Status", 2.2f, R.color.text_secondary, true));
+        row.addView(diseaseCell("Confidence", 2f, R.color.text_secondary, true));
         return row;
     }
 
-    private View diseaseScanRow(JSONObject entry) {
+    private View diseaseScanRow(DatedScan scan, DiseaseExportGroup.Row exported) {
         LinearLayout row = diseaseRow();
-        boolean healthy = entry.optString("disease", "").toLowerCase(Locale.US).contains("healthy");
-        int diseaseColor = healthy ? R.color.fresh_green : R.color.tomato_red;
-        row.addView(diseaseCell(displayScanDate(scanDate(entry)), 3f, R.color.text_primary, false));
-        row.addView(diseaseCell(String.valueOf(entry.optInt("phase", 0)), 1.5f, R.color.text_primary, false));
-        row.addView(diseaseCell(entry.optString("disease", "Unknown"), 4f, diseaseColor, false));
-        row.addView(diseaseCell(entry.optString("accuracy", "0%"), 2.5f, R.color.text_primary, false));
-        row.setOnClickListener(v -> openDetection(entry));
+        int color = scanTextColor(scan.summary.kind);
+        row.addView(diseaseCell(exported.displayDate, 2.4f, color, false));
+        row.addView(diseaseCell(String.valueOf(exported.phase), 1.2f, color, false));
+        row.addView(diseaseCell(exported.disease, 3.2f, color, false));
+        row.addView(diseaseCell(exported.status, 2.2f, color, false));
+        row.addView(diseaseCell(exported.confidence, 2f, color, false));
+        row.setOnClickListener(v -> openDetection(scan.entry));
         return row;
+    }
+
+    private int scanTextColor(ScanResultReader.Kind kind) {
+        switch (kind) {
+            case HEALTHY:
+                return R.color.fresh_green;
+            case DISEASE:
+                return R.color.tomato_red;
+            case DISORDER:
+                return R.color.warm_orange;
+            default:
+                return R.color.muted;
+        }
     }
 
     private LinearLayout diseaseRow() {
@@ -790,13 +769,13 @@ public class AnalyticsActivity extends BaseBottomNavActivity {
         return cell;
     }
 
-    private BarChart diseaseChart(List<JSONObject> entries) {
+    private BarChart diseaseChart(List<DiseaseExportGroup.Row> rows) {
         BarChart chart = new BarChart(this);
         chart.setLayoutParams(new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(200)));
         Map<String, Integer> counts = new HashMap<>();
-        for (JSONObject entry : entries) {
-            String disease = entry.optString("disease", "Unknown");
+        for (DiseaseExportGroup.Row row : rows) {
+            String disease = row.disease != null && !row.disease.isEmpty() ? row.disease : "Unknown";
             counts.put(disease, counts.containsKey(disease) ? counts.get(disease) + 1 : 1);
         }
         List<Map.Entry<String, Integer>> sorted = new ArrayList<>(counts.entrySet());
@@ -856,6 +835,17 @@ public class AnalyticsActivity extends BaseBottomNavActivity {
         return date;
     }
 
+    private String isoScanDate(String date) {
+        if (date == null || date.isEmpty()) return "";
+        try {
+            Date parsed = SettingsPreferences.getDateParseFormat().parse(date);
+            if (parsed == null) return date;
+            return new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(parsed);
+        } catch (Exception e) {
+            return date;
+        }
+    }
+
     private String displayScanDate(String date) {
         try {
             Date parsed = SettingsPreferences.getDateParseFormat().parse(date);
@@ -865,12 +855,16 @@ public class AnalyticsActivity extends BaseBottomNavActivity {
         }
     }
 
-    private Double parseConfidence(String accuracy) {
-        try {
-            return Double.parseDouble(accuracy.replace("%", "").trim());
-        } catch (NumberFormatException e) {
-            return null;
+    private String diseaseScopeLabel() {
+        String cultivar = currentCultivarFilter == null || currentCultivarFilter.trim().isEmpty()
+                ? "All cultivars" : currentCultivarFilter.trim();
+        String season = "All seasons";
+        if ("on-season".equals(currentSeasonFilter)) season = "On-season";
+        else if ("off-season".equals(currentSeasonFilter)) season = "Off-season";
+        else if (currentSeasonFilter != null && !currentSeasonFilter.trim().isEmpty()) {
+            season = currentSeasonFilter.trim();
         }
+        return "Cultivar: " + cultivar + " · Season: " + season;
     }
 
     private int dp(int value) {
@@ -906,15 +900,23 @@ public class AnalyticsActivity extends BaseBottomNavActivity {
         }
     }
 
+    private List<AnalyticsManager.CultivarSummary> savedChartSummaries() {
+        List<AnalyticsManager.CultivarSummary> saved = new ArrayList<>();
+        for (AnalyticsManager.CultivarSummary summary : displayedSummaries) {
+            if (summary.savedCount > 0) saved.add(summary);
+        }
+        return saved;
+    }
+
     private void updateChart() {
-        if (displayedSummaries.isEmpty()) {
+        List<AnalyticsManager.CultivarSummary> chartSummaries = savedChartSummaries();
+        if (chartSummaries.isEmpty()) {
             barChart.clear();
             return;
         }
         List<BarEntry> entries = new ArrayList<>();
         List<String> labels = new ArrayList<>();
         int index = 0;
-        List<AnalyticsManager.CultivarSummary> chartSummaries = new ArrayList<>(displayedSummaries);
         Collections.sort(chartSummaries, (a, b) -> Double.compare(b.getProfitPerArea(), a.getProfitPerArea()));
         for (AnalyticsManager.CultivarSummary s : chartSummaries) {
             entries.add(new BarEntry(index, (float) s.getProfitPerArea()));
@@ -955,14 +957,14 @@ public class AnalyticsActivity extends BaseBottomNavActivity {
         if (completionChart == null) {
             return;
         }
-        if (displayedSummaries.isEmpty()) {
+        List<AnalyticsManager.CultivarSummary> chartSummaries = savedChartSummaries();
+        if (chartSummaries.isEmpty()) {
             completionChart.clear();
             return;
         }
 
         List<Entry> entries = new ArrayList<>();
         List<String> labels = new ArrayList<>();
-        List<AnalyticsManager.CultivarSummary> chartSummaries = new ArrayList<>(displayedSummaries);
         Collections.sort(chartSummaries, (a, b) -> Double.compare(b.getAverageCompletionRate(), a.getAverageCompletionRate()));
 
         int index = 0;
@@ -1049,29 +1051,52 @@ public class AnalyticsActivity extends BaseBottomNavActivity {
         String title = program.cultivarName != null ? program.cultivarName : "Saved work program";
         if (programTitle != null) programTitle.setText(title);
         if (programSubtitle != null) {
-            programSubtitle.setText(String.format(Locale.getDefault(), "Start: %s | Area: %.2f ha",
-                    program.startingDate != null ? program.startingDate : "N/A", program.areaSize));
+            programSubtitle.setText("Start: " + (program.startingDate != null ? program.startingDate : "N/A")
+                    + " | Area: " + AreaFormat.label(program.areaSize));
         }
-        double displayedExpenses = program.loggedExpenses > 0 ? program.loggedExpenses : program.adjustedExpenses;
-        String peek = String.format(Locale.getDefault(), "Logged expenses: ₱%,.0f · Completion: %.0f%%",
-                displayedExpenses, program.completionRate);
-        if (programSummaryPeek != null) programSummaryPeek.setText(peek);
+        FinanceSummary finance = FinanceSummary.of(program);
+        int muted = card.getContext().getColor(R.color.muted);
+        if (programSummaryPeek != null) {
+            if (finance.hasProfit()) {
+                programSummaryPeek.setText(String.format(Locale.getDefault(),
+                        "Profit: ₱%,.0f · Completion: %.0f%%", finance.profit, program.completionRate));
+            } else {
+                programSummaryPeek.setText(String.format(Locale.getDefault(),
+                        "Not saved yet · Completion: %.0f%%", program.completionRate));
+                programSummaryPeek.setTextColor(muted);
+            }
+        }
         if (adjustedIncome != null) {
-            adjustedIncome.setText(String.format(Locale.getDefault(), "₱%,.0f", program.adjustedIncome));
+            if (finance.hasProfit()) {
+                adjustedIncome.setText(String.format(Locale.getDefault(), "₱%,.0f", finance.income));
+            } else {
+                adjustedIncome.setText("Not saved to Analytics yet");
+                adjustedIncome.setTextColor(muted);
+            }
         }
         if (adjustedExpenses != null) {
-            adjustedExpenses.setText(String.format(Locale.getDefault(), "₱%,.0f", displayedExpenses));
+            adjustedExpenses.setText(String.format(Locale.getDefault(), "₱%,.0f", finance.expensesUsed));
         }
         if (adjustedProfit != null) {
-            adjustedProfit.setText(String.format(Locale.getDefault(), "Adj profit: ₱%,.0f",
-                    program.adjustedIncome - displayedExpenses));
+            if (finance.hasProfit()) {
+                adjustedProfit.setText(String.format(Locale.getDefault(), "Profit: ₱%,.0f", finance.profit));
+            } else {
+                adjustedProfit.setText("Profit: not available");
+                adjustedProfit.setTextColor(muted);
+            }
         }
         if (projectedProfit != null) {
-            projectedProfit.setText(String.format(Locale.getDefault(), "Projected profit: ₱%,.0f",
-                    program.projectedIncome - program.projectedExpenses));
+            if (finance.plannedExpenses <= 0 || !FinanceSummary.available(finance.budgetUsedPct)) {
+                projectedProfit.setText("no budget set");
+            } else {
+                projectedProfit.setText(String.format(Locale.getDefault(),
+                        "Budget used: %.0f%% (₱%,.0f of ₱%,.0f)",
+                        finance.budgetUsedPct, finance.loggedToDate, finance.plannedExpenses));
+            }
         }
         if (loggedExpenses != null) {
-            loggedExpenses.setText(String.format(Locale.getDefault(), "Logged expenses: ₱%,.0f", displayedExpenses));
+            loggedExpenses.setText(String.format(Locale.getDefault(),
+                    "Logged to date: ₱%,.0f", finance.loggedToDate));
         }
         if (completionRate != null) {
             completionRate.setText(String.format(Locale.getDefault(), "Completion: %.0f%%", program.completionRate));
@@ -1094,10 +1119,10 @@ public class AnalyticsActivity extends BaseBottomNavActivity {
             }
         }
         if (estimatedYieldPerHa != null) {
-            if (program.estimatedYieldPerHa > 0) {
+            if (FinanceSummary.available(finance.yieldPerHa)) {
                 estimatedYieldPerHa.setVisibility(View.VISIBLE);
                 estimatedYieldPerHa.setText(String.format(Locale.getDefault(),
-                        "Estimated yield per ha: %,.2f", program.estimatedYieldPerHa));
+                        "Yield per hectare: %,.2f kg/ha", finance.yieldPerHa));
             } else {
                 estimatedYieldPerHa.setVisibility(View.GONE);
             }
@@ -1112,9 +1137,9 @@ public class AnalyticsActivity extends BaseBottomNavActivity {
             }
         }
         if (costPerKg != null) {
-            if (program.costPerKg > 0) {
+            if (FinanceSummary.available(finance.costPerKg)) {
                 costPerKg.setVisibility(View.VISIBLE);
-                costPerKg.setText(String.format(Locale.getDefault(), "Cost per kg: ₱%,.2f", program.costPerKg));
+                costPerKg.setText(String.format(Locale.getDefault(), "Cost per kg: ₱%,.2f", finance.costPerKg));
             } else {
                 costPerKg.setVisibility(View.GONE);
             }
@@ -1191,7 +1216,7 @@ public class AnalyticsActivity extends BaseBottomNavActivity {
         public void onBindViewHolder(WorkProgramViewHolder holder, int position) {
             WorkProgramEntity e = items.get(position);
             holder.startDate.setText(e.startingDate != null ? e.startingDate : "N/A");
-            holder.area.setText(String.format(Locale.getDefault(), "%.2f hectare", e.areaSize));
+            holder.area.setText(AreaFormat.label(e.areaSize));
             holder.phases.setText(getPhasesSummary(e));
             holder.income.setText(String.format(Locale.getDefault(), "₱%,.0f", e.projectedIncome));
             holder.expenses.setText(String.format(Locale.getDefault(), "₱%,.0f", e.projectedExpenses));
@@ -1264,7 +1289,7 @@ public class AnalyticsActivity extends BaseBottomNavActivity {
         public void onBindViewHolder(SummaryViewHolder holder, int position) {
             AnalyticsManager.CultivarSummary s = items.get(position);
             holder.name.setText(s.cultivarName);
-            holder.area.setText(String.format(Locale.getDefault(), "Area: %.2f hectare", s.totalArea));
+            holder.area.setText(AreaFormat.label(s.totalArea));
             holder.income.setText(String.format(Locale.getDefault(), "Income: ₱%,.0f", s.totalAdjustedIncome));
             holder.expenses.setText(String.format(Locale.getDefault(), "Expenses: ₱%,.0f", s.totalAdjustedExpenses));
             holder.profit.setText(String.format(Locale.getDefault(), "Adjusted Profit: ₱%,.0f", s.getAdjustedProfit()));
@@ -1337,6 +1362,7 @@ public class AnalyticsActivity extends BaseBottomNavActivity {
                     this,
                     selectedPrograms,
                     cultivarName,
+                    selectedProgramsLabel(selectedPrograms),
                     false, // Don't include charts from main screen
                     null,
                     null
@@ -1345,7 +1371,7 @@ public class AnalyticsActivity extends BaseBottomNavActivity {
             runOnUiThread(() -> {
                 progressBar.setVisibility(View.GONE);
                 if (filePath != null) {
-                    Toast.makeText(this, "PDF exported to Downloads: " + filePath, Toast.LENGTH_LONG).show();
+                    Toast.makeText(this, "Saved to Downloads/TomatoApp: " + filePath, Toast.LENGTH_LONG).show();
                 } else {
                     Toast.makeText(this, "Failed to export PDF", Toast.LENGTH_SHORT).show();
                 }
@@ -1353,6 +1379,20 @@ public class AnalyticsActivity extends BaseBottomNavActivity {
         }).start();
     }
     
+    private String selectedProgramsLabel(List<WorkProgramEntity> programs) {
+        LinkedHashSet<String> names = new LinkedHashSet<>();
+        if (programs != null) {
+            for (WorkProgramEntity program : programs) {
+                if (program != null && program.cultivarName != null && !program.cultivarName.trim().isEmpty()) {
+                    names.add(program.cultivarName.trim());
+                }
+            }
+        }
+        int count = programs == null ? 0 : programs.size();
+        String cultivars = names.isEmpty() ? "none" : android.text.TextUtils.join(", ", names);
+        return "Selected work programs: " + count + " (cultivars: " + cultivars + ")";
+    }
+
     private void exportToCsv() {
         if (allPrograms.isEmpty()) {
             Toast.makeText(this, "No work programs to export", Toast.LENGTH_SHORT).show();
@@ -1382,7 +1422,7 @@ public class AnalyticsActivity extends BaseBottomNavActivity {
             runOnUiThread(() -> {
                 progressBar.setVisibility(View.GONE);
                 if (filePath != null) {
-                    Toast.makeText(this, "Data exported to Downloads: " + filePath, Toast.LENGTH_LONG).show();
+                    Toast.makeText(this, "Saved to Downloads/TomatoApp: " + filePath, Toast.LENGTH_LONG).show();
                 } else {
                     Toast.makeText(this, "Failed to export data", Toast.LENGTH_SHORT).show();
                 }
@@ -1410,7 +1450,7 @@ public class AnalyticsActivity extends BaseBottomNavActivity {
             runOnUiThread(() -> {
                 progressBar.setVisibility(View.GONE);
                 if (filePath != null) {
-                    Toast.makeText(this, "Data exported to Downloads: " + filePath, Toast.LENGTH_LONG).show();
+                    Toast.makeText(this, "Saved to Downloads/TomatoApp: " + filePath, Toast.LENGTH_LONG).show();
                 } else {
                     Toast.makeText(this, "Failed to export data", Toast.LENGTH_SHORT).show();
                 }
@@ -1434,16 +1474,29 @@ public class AnalyticsActivity extends BaseBottomNavActivity {
         List<DiseaseExportGroup> groups = new ArrayList<>(currentDiseaseGroups);
         progressBar.setVisibility(View.VISIBLE);
         new Thread(() -> {
-            String filePath = AnalyticsPdfExporter.exportDiseaseToPdf(this, groups);
+            String filePath = AnalyticsPdfExporter.exportDiseaseToPdf(this, groups, diseaseScopeLabel());
             runOnUiThread(() -> {
                 progressBar.setVisibility(View.GONE);
                 if (filePath != null) {
-                    Toast.makeText(this, "PDF exported to Downloads: " + filePath, Toast.LENGTH_LONG).show();
+                    Toast.makeText(this, "Saved to Downloads/TomatoApp: " + filePath, Toast.LENGTH_LONG).show();
                 } else {
                     Toast.makeText(this, "Failed to export PDF", Toast.LENGTH_SHORT).show();
                 }
             });
         }).start();
+    }
+
+    private static final class DatedScan {
+        final JSONObject entry;
+        final ScanSummary summary;
+
+        DatedScan(JSONObject entry) {
+            this.entry = entry;
+            this.summary = ScanSummary.of(
+                    entry.optString("disease", ""),
+                    entry.optString("description", ""),
+                    entry.optString("accuracy", "0%"));
+        }
     }
 
     private void openWorkProgram(WorkProgramEntity program) {

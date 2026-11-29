@@ -557,6 +557,9 @@ public class CultivarDetailsActivity extends BaseBottomNavActivity {
                     this,
                     selectedPrograms,
                     cultivarName,
+                    "Selected work programs: " + selectedPrograms.size()
+                            + " (cultivars: " + (cultivarName != null && !cultivarName.trim().isEmpty()
+                            ? cultivarName.trim() : "none") + ")",
                     includeCharts,
                     chartToExport,
                     lineChartToExport

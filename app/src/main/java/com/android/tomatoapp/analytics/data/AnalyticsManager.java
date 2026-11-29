@@ -26,6 +26,9 @@ public class AnalyticsManager {
         public double totalEstimatedYieldKg;
         public double totalEstimatedYieldPerHa;
         public int programCount;
+        public double savedArea;
+        public int savedCount;
+        public int unsavedCount;
 
         public CultivarSummary(String cultivarName) {
             this.cultivarName = cultivarName;
@@ -44,11 +47,11 @@ public class AnalyticsManager {
         }
 
         public double getProfitPerArea() {
-            return totalArea > 0 ? getAdjustedProfit() / totalArea : 0;
+            return savedArea > 0 ? getAdjustedProfit() / savedArea : 0;
         }
 
         public double getAdjustedProfitPerArea() {
-            return totalArea > 0 ? getAdjustedProfit() / totalArea : 0;
+            return savedArea > 0 ? getAdjustedProfit() / savedArea : 0;
         }
 
         public double getAverageCompletionRate() {
@@ -88,6 +91,9 @@ public class AnalyticsManager {
         public double totalActualYield;
         public double totalEstimatedYieldKg;
         public double totalEstimatedYieldPerHa;
+        public double savedArea;
+        public int savedCount;
+        public int unsavedCount;
         
         public SeasonSummary(String season) {
             this.season = season;
@@ -102,7 +108,7 @@ public class AnalyticsManager {
         }
         
         public double getProfitPerArea() {
-            return totalArea > 0 ? getAdjustedProfit() / totalArea : 0;
+            return savedArea > 0 ? getAdjustedProfit() / savedArea : 0;
         }
         
         public double getAverageCompletionRate() {
@@ -138,8 +144,15 @@ public class AnalyticsManager {
             s.totalArea += e.areaSize;
             s.totalIncome += e.projectedIncome;
             s.totalExpenses += e.projectedExpenses;
-            s.totalAdjustedIncome += e.adjustedIncome;
-            s.totalAdjustedExpenses += e.loggedExpenses > 0 ? e.loggedExpenses : e.adjustedExpenses;
+            FinanceSummary finance = FinanceSummary.of(e);
+            if (finance.saved) {
+                s.savedCount++;
+                s.savedArea += e.areaSize;
+                s.totalAdjustedIncome += finance.income;
+                s.totalAdjustedExpenses += finance.expensesUsed;
+            } else {
+                s.unsavedCount++;
+            }
             s.totalCompletionRate += e.completionRate * e.areaSize;
             s.totalCompletionWeight += e.areaSize;
             s.totalYield += e.totalYield;
@@ -173,8 +186,15 @@ public class AnalyticsManager {
             s.totalArea += e.areaSize;
             s.totalIncome += e.projectedIncome;
             s.totalExpenses += e.projectedExpenses;
-            s.totalAdjustedIncome += e.adjustedIncome;
-            s.totalAdjustedExpenses += e.loggedExpenses > 0 ? e.loggedExpenses : e.adjustedExpenses;
+            FinanceSummary finance = FinanceSummary.of(e);
+            if (finance.saved) {
+                s.savedCount++;
+                s.savedArea += e.areaSize;
+                s.totalAdjustedIncome += finance.income;
+                s.totalAdjustedExpenses += finance.expensesUsed;
+            } else {
+                s.unsavedCount++;
+            }
             s.totalCompletionRate += e.completionRate * e.areaSize;
             s.totalCompletionWeight += e.areaSize;
             s.totalYield += e.totalYield;

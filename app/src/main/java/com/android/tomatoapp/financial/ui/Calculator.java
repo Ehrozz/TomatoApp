@@ -22,8 +22,8 @@ import com.android.tomatoapp.core.ui.BaseBottomNavActivity;
 import com.android.tomatoapp.R;
 import com.android.tomatoapp.financial.data.CalculationModel;
 import com.android.tomatoapp.financial.data.DailyExpenseMath;
+import com.android.tomatoapp.financial.data.ExpensePhase;
 import com.android.tomatoapp.settings.data.SettingsPreferences;
-import com.android.tomatoapp.task.data.TaskSchedule;
 import com.android.tomatoapp.workprogram.data.WorkProgramDataHelper;
 import com.android.tomatoapp.workprogram.data.WorkProgramEntity;
 import com.android.tomatoapp.common.utils.AppClock;
@@ -1565,8 +1565,7 @@ public class Calculator extends BaseBottomNavActivity {
             double[] actualByPhase = new double[5];
             Collections.sort(dayLogs, (left, right) -> left.dateKey.compareTo(right.dateKey));
             for (DayLog log : dayLogs) {
-                int phase = log.catchUp ? log.phase : getPhaseForDate(log.dateKey);
-                if (phase >= 1 && phase <= 5) actualByPhase[phase - 1] += log.dayTotal;
+                actualByPhase[programPhase(log.dateKey, log.phase, log.catchUp) - 1] += log.dayTotal;
             }
 
             boolean budgetsEntered = false;
@@ -1655,28 +1654,28 @@ public class Calculator extends BaseBottomNavActivity {
     }
 
     private int getPhaseForDate(String dateKey) {
-        try {
-            LocalDate date = LocalDate.parse(dateKey);
-            if (loadedProgram != null) {
-                LocalDate planting = parseDate(loadedProgram.startingDate);
-                if (planting == null) planting = parseDate(dateSaved);
-                LocalDate transplant = parseDate(loadedProgram.transplantDate);
-                LocalDate stop = parseDate(loadedProgram.stopDate);
-                return TaskSchedule.getPhaseNumber(planting, transplant, stop, date,
-                        parseDate(loadedProgram.phase3Date),
-                        parseDate(loadedProgram.phase4Date),
-                        parseDate(loadedProgram.phase5Date));
-            }
-            return dateSaved == null ? 0 : TaskSchedule.getPhaseNumber(
-                    parseDate(dateSaved), null, null, date, null, null, null);
-        } catch (Exception e) {
-            return 0;
-        }
+        return programPhase(dateKey, 0, false);
     }
 
-    private LocalDate parseDate(String value) {
-        if (value == null || value.trim().isEmpty()) return null;
-        try { return LocalDate.parse(value.trim()); } catch (Exception e) { return null; }
+    private int programPhase(String dateKey, int loggedPhase, boolean catchUp) {
+        String planting = dateSaved;
+        String transplant = null;
+        String stop = null;
+        String phase3 = null;
+        String phase4 = null;
+        String phase5 = null;
+        if (loadedProgram != null) {
+            if (loadedProgram.startingDate != null && !loadedProgram.startingDate.trim().isEmpty()) {
+                planting = loadedProgram.startingDate;
+            }
+            transplant = loadedProgram.transplantDate;
+            stop = loadedProgram.stopDate;
+            phase3 = loadedProgram.phase3Date;
+            phase4 = loadedProgram.phase4Date;
+            phase5 = loadedProgram.phase5Date;
+        }
+        return ExpensePhase.phaseFor(planting, transplant, stop, phase3, phase4, phase5,
+                dateKey, loggedPhase, catchUp);
     }
 
     private double parse(EditText et) {

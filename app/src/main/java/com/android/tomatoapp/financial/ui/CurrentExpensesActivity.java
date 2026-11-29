@@ -1,6 +1,5 @@
 package com.android.tomatoapp.financial.ui;
 
-import android.content.Intent;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -20,17 +19,15 @@ import com.google.firebase.database.DatabaseReference;
 import com.google.firebase.database.FirebaseDatabase;
 import com.google.firebase.database.ValueEventListener;
 
-import android.Manifest;
-import android.content.pm.PackageManager;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
 import android.graphics.pdf.PdfDocument;
-import android.os.Build;
-import android.os.Environment;
-import androidx.core.app.ActivityCompat;
-import androidx.core.content.ContextCompat;
+import android.text.TextPaint;
+
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.FileWriter;
-import java.io.IOException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
@@ -40,11 +37,14 @@ import java.util.Locale;
 import java.util.Map;
 
 import com.android.tomatoapp.R;
+import com.android.tomatoapp.analytics.data.ExportFileHelper;
 import com.android.tomatoapp.common.utils.PhaseHelper;
+import com.android.tomatoapp.core.network.LocalDataManager;
 import com.android.tomatoapp.core.ui.BaseBottomNavActivity;
 import com.android.tomatoapp.financial.data.DailyExpenseMath;
+import com.android.tomatoapp.financial.data.ExpensePhase;
 import com.android.tomatoapp.settings.data.SettingsPreferences;
-import com.android.tomatoapp.task.data.TaskSchedule;
+import com.android.tomatoapp.workprogram.data.WorkProgramEntity;
 
 public class CurrentExpensesActivity extends BaseBottomNavActivity {
 
@@ -57,7 +57,6 @@ public class CurrentExpensesActivity extends BaseBottomNavActivity {
     private String startDate;
     private DatabaseReference expensesRef;
     private FirebaseUser currentUser;
-    private int maturityDays;
     private Map<Integer, List<ExpenseEntry>> allExpensesByPhase = new HashMap<>();
 
     @Override
@@ -110,9 +109,6 @@ public class CurrentExpensesActivity extends BaseBottomNavActivity {
             cultivarHeader.setText("Cultivar: " + cultivar);
         }
 
-        // Get maturity days for this cultivar
-        maturityDays = getMaturityDays(cultivar);
-
         // Initialize Firebase reference
         expensesRef = FirebaseDatabase.getInstance()
                 .getReference("users")
@@ -156,27 +152,6 @@ public class CurrentExpensesActivity extends BaseBottomNavActivity {
                 return "";
         }
     }
-    
-    private int getMaturityDays(String cultivar) {
-        // Get maturity days from cultivars data (same as Workprogram)
-        String[][] cultivarsData = {
-            {"Improved KS Apollo", "Semi-determinate", "85", "105"},
-            {"Diamante Max", "Semi-determinate", "55", "65"},
-            {"Jewel F1", "Determinate", "60", "65"},
-            {"Marimar", "Determinate", "60", "65"}
-        };
-
-        for (String[] c : cultivarsData) {
-            if (c[0].equals(cultivar)) {
-                try {
-                    return Integer.parseInt(c[3]); // use max maturity days
-                } catch (NumberFormatException e) {
-                    return 90; // default
-                }
-            }
-        }
-        return 90; // default
-    }
 
     private void loadExpensesData() {
         if (expensesRef == null || startDate == null) return;
@@ -184,33 +159,56 @@ public class CurrentExpensesActivity extends BaseBottomNavActivity {
         expensesRef.addListenerForSingleValueEvent(new ValueEventListener() {
             @Override
             public void onDataChange(@NonNull DataSnapshot snapshot) {
-                // Process expenses data - create one row per expense item
-                Map<Integer, List<ExpenseEntry>> expensesByPhase = new HashMap<>();
-                
-                SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd", Locale.getDefault());
-                
-                for (DataSnapshot dateSnapshot : snapshot.getChildren()) {
-                    String dateKey = dateSnapshot.getKey();
-                    if (dateKey == null) continue;
-                    
-                    try {
-                        Date expenseDate = sdf.parse(dateKey);
-                        Date programStart = sdf.parse(startDate);
-                        int phase = DailyExpenseMath.asInt(dateSnapshot.child("phase").getValue());
-                        if (phase <= 0) phase = 1;
-                        
-                        boolean catchUp = "CATCH_UP".equalsIgnoreCase(
-                                DailyExpenseMath.asString(dateSnapshot.child("entryType").getValue()));
-                        if (!catchUp && expenseDate != null && programStart != null) {
-                            long diff = expenseDate.getTime() - programStart.getTime();
-                            int dayNumber = (int) (diff / (1000 * 60 * 60 * 24)) + 1;
-                            
-                            if (dayNumber > 0 && maturityDays > 0) {
-                                phase = TaskSchedule.getPhaseNumber(maturityDays, dayNumber);
-                            }
+                new Thread(() -> {
+                    WorkProgramEntity program = LocalDataManager.getInstance(CurrentExpensesActivity.this)
+                            .getWorkProgramById(programId);
+                    String planting = startDate;
+                    String transplant = null;
+                    String stop = null;
+                    String phase3 = null;
+                    String phase4 = null;
+                    String phase5 = null;
+                    if (program != null) {
+                        if (program.startingDate != null && !program.startingDate.trim().isEmpty()) {
+                            planting = program.startingDate;
                         }
-                        
-                        // Process labor items
+                        transplant = program.transplantDate;
+                        stop = program.stopDate;
+                        phase3 = program.phase3Date;
+                        phase4 = program.phase4Date;
+                        phase5 = program.phase5Date;
+                    }
+                    Map<Integer, List<ExpenseEntry>> expensesByPhase =
+                            expensesFromSnapshot(snapshot, planting, transplant, stop, phase3, phase4, phase5);
+                    runOnUiThread(() -> {
+                        if (!isDestroyed()) displayExpensesByPhase(expensesByPhase);
+                    });
+                }).start();
+            }
+
+            @Override
+            public void onCancelled(@NonNull DatabaseError error) {
+                Toast.makeText(CurrentExpensesActivity.this, "Error loading expenses", Toast.LENGTH_SHORT).show();
+            }
+        });
+    }
+
+    private Map<Integer, List<ExpenseEntry>> expensesFromSnapshot(DataSnapshot snapshot,
+                                                                  String planting, String transplant,
+                                                                  String stop, String phase3,
+                                                                  String phase4, String phase5) {
+        Map<Integer, List<ExpenseEntry>> expensesByPhase = new HashMap<>();
+        for (DataSnapshot dateSnapshot : snapshot.getChildren()) {
+            String dateKey = dateSnapshot.getKey();
+            if (dateKey == null) continue;
+            try {
+                int loggedPhase = DailyExpenseMath.asInt(dateSnapshot.child("phase").getValue());
+                boolean catchUp = "CATCH_UP".equalsIgnoreCase(
+                        DailyExpenseMath.asString(dateSnapshot.child("entryType").getValue()));
+                int phase = ExpensePhase.phaseFor(planting, transplant, stop, phase3, phase4, phase5,
+                        dateKey, loggedPhase, catchUp);
+                String day = isoDay(dateKey);
+
                         if (dateSnapshot.hasChild("labor")) {
                             String activityName = catchUp ? "Before joining - Phase " + phase
                                     : getActivityNameFromPhase(phase);
@@ -221,7 +219,7 @@ public class CurrentExpensesActivity extends BaseBottomNavActivity {
                                 if (totalCost <= 0 && numWorkers <= 0) continue;
                                 
                                 ExpenseEntry entry = new ExpenseEntry(
-                                    dateKey,
+                                    day,
                                     activityName, // Activity from phase
                                     "Hired Work",
                                     totalCost,
@@ -256,7 +254,7 @@ public class CurrentExpensesActivity extends BaseBottomNavActivity {
                                 }
                                 
                                 ExpenseEntry entry = new ExpenseEntry(
-                                    dateKey,
+                                    day,
                                     activityName, // Activity from phase
                                     "Material",
                                     0.0, // laborCost
@@ -314,7 +312,7 @@ public class CurrentExpensesActivity extends BaseBottomNavActivity {
                                 }
                                 
                                 ExpenseEntry entry = new ExpenseEntry(
-                                    dateKey,
+                                    day,
                                     activityName, // Activity from phase
                                     "Equipment/Tools",
                                     0.0, // laborCost
@@ -342,7 +340,7 @@ public class CurrentExpensesActivity extends BaseBottomNavActivity {
                                 String expenseName = DailyExpenseMath.asString(miscSnapshot.child("expenseName").getValue());
                                 
                                 ExpenseEntry entry = new ExpenseEntry(
-                                    dateKey,
+                                    day,
                                     activityName, // Activity from phase
                                     "Miscellaneous",
                                     0.0, // laborCost
@@ -359,21 +357,11 @@ public class CurrentExpensesActivity extends BaseBottomNavActivity {
                                 expensesByPhase.get(phase).add(entry);
                             }
                         }
-                        
-                    } catch (Exception e) {
-                        // Skip invalid dates
-                    }
-                }
-                
-                // Display expenses in tables
-                displayExpensesByPhase(expensesByPhase);
+            } catch (Exception e) {
+                // Skip a log that cannot be read.
             }
-
-            @Override
-            public void onCancelled(@NonNull DatabaseError error) {
-                Toast.makeText(CurrentExpensesActivity.this, "Error loading expenses", Toast.LENGTH_SHORT).show();
-            }
-        });
+        }
+        return expensesByPhase;
     }
 
     private void displayExpensesByPhase(Map<Integer, List<ExpenseEntry>> expensesByPhase) {
@@ -565,230 +553,241 @@ public class CurrentExpensesActivity extends BaseBottomNavActivity {
         }
     }
     
+    private static final int PDF_WIDTH = 842;
+    private static final int PDF_HEIGHT = 595;
+    private static final int PDF_MARGIN = 36;
+    private static final String[] PDF_HEADERS = {
+            "Date", "Phase", "Activity", "Category", "Labor (PHP)", "Workers",
+            "Material (PHP)", "Equipment (PHP)", "Misc (PHP)", "Notes", "Total (PHP)"
+    };
+    private static final float[] PDF_WIDTHS = {78, 40, 100, 80, 72, 50, 72, 80, 70, 70, 58};
+
     private void exportToPDF() {
         if (allExpensesByPhase.isEmpty()) {
             Toast.makeText(this, "No expenses to export", Toast.LENGTH_SHORT).show();
             return;
         }
-        
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) 
-                    != PackageManager.PERMISSION_GRANTED) {
-                ActivityCompat.requestPermissions(this, 
-                    new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, 1001);
-                return;
-            }
-        }
-        
+        PdfDocument document = new PdfDocument();
         try {
-            PdfDocument document = new PdfDocument();
-            PdfDocument.PageInfo pageInfo = new PdfDocument.PageInfo.Builder(595, 842, 1).create();
-            PdfDocument.Page page = document.startPage(pageInfo);
-            
-            android.graphics.Canvas canvas = page.getCanvas();
-            android.graphics.Paint paint = new android.graphics.Paint();
-            paint.setTextSize(16);
-            paint.setColor(android.graphics.Color.BLACK);
-            
-            float y = 50;
-            float margin = 50;
-            
-            // Title
-            paint.setTextSize(24);
-            paint.setFakeBoldText(true);
-            canvas.drawText("Daily Expenses Overview Report", margin, y, paint);
-            y += 40;
-            
-            paint.setTextSize(14);
-            paint.setFakeBoldText(false);
-            if (cultivar != null) {
-                canvas.drawText("Cultivar: " + cultivar, margin, y, paint);
-                y += 25;
-            }
-            
-            String dateRange = dateRangeHeader.getText().toString();
-            canvas.drawText(dateRange, margin, y, paint);
-            y += 40;
-            
-            // Export each phase
-            String[] phaseNames = {
-                "Phase 1: Land & Soil Preparation",
-                "Phase 2: Vegetative",
-                "Phase 3: Flowering",
-                "Phase 4: Maturity",
-                "Phase 5: Post-harvest"
-            };
-            
+            ExpensePdf pdf = new ExpensePdf(document);
+            pdf.line("Expenses Overview", 16, true);
+            if (cultivar != null) pdf.line("Cultivar: " + cultivar, 9, false);
+            if (dateRangeHeader != null) pdf.line(dateRangeHeader.getText().toString(), 9, false);
+            pdf.y += 6;
+            pdf.drawHeader();
+            double grand = 0;
             for (int phase = 1; phase <= 5; phase++) {
                 List<ExpenseEntry> expenses = allExpensesByPhase.get(phase);
                 if (expenses == null || expenses.isEmpty()) continue;
-                
-                if (y > 750) {
-                    document.finishPage(page);
-                    pageInfo = new PdfDocument.PageInfo.Builder(595, 842, document.getPages().size() + 1).create();
-                    page = document.startPage(pageInfo);
-                    canvas = page.getCanvas();
-                    y = 50;
-                }
-                
-                paint.setTextSize(18);
-                paint.setFakeBoldText(true);
-                canvas.drawText(phaseNames[phase - 1], margin, y, paint);
-                y += 30;
-                
-                paint.setTextSize(9);
-                paint.setFakeBoldText(false);
-                canvas.drawText("Date          Activity         Category   Labor    Workers Material Equipment Misc     Notes     Total", margin, y, paint);
-                y += 20;
-                
                 double phaseTotal = 0;
                 for (ExpenseEntry entry : expenses) {
-                    if (y > 800) {
-                        document.finishPage(page);
-                        pageInfo = new PdfDocument.PageInfo.Builder(595, 842, document.getPages().size() + 1).create();
-                        page = document.startPage(pageInfo);
-                        canvas = page.getCanvas();
-                        y = 50;
-                    }
-                    
-                    try {
-                        SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd", Locale.getDefault());
-                        SimpleDateFormat displayFormat = SettingsPreferences.getDateFormatInstance(this);
-                        Date date = sdf.parse(entry.date);
-                        String dateStr = date != null ? displayFormat.format(date) : entry.date;
-                        if (dateStr.length() > 12) dateStr = dateStr.substring(0, 12);
-                        String activity = entry.activity != null && entry.activity.length() > 12 ? entry.activity.substring(0, 12) : (entry.activity != null ? entry.activity : "");
-                        String category = entry.category != null && entry.category.length() > 10 ? entry.category.substring(0, 10) : (entry.category != null ? entry.category : "");
-                        String notes = entry.notes != null && entry.notes.length() > 10 ? entry.notes.substring(0, 10) : (entry.notes != null ? entry.notes : "");
-                        
-                        String line = String.format(Locale.getDefault(), 
-                            "%-12s %-15s %-10s %8.2f  %4d     %8.2f  %9.2f  %8.2f  %-10s %8.2f",
-                            dateStr, activity, category,
-                            entry.laborCost, entry.numWorkers, entry.materialCost,
-                            entry.equipmentCost, entry.miscCost, notes, entry.getTotal());
-                        canvas.drawText(line, margin, y, paint);
-                        y += 18;
-                        phaseTotal += entry.getTotal();
-                    } catch (Exception e) {
-                        // Skip invalid entries
-                    }
+                    pdf.ensureRow();
+                    pdf.drawRow(new String[] {
+                            isoDay(entry.date),
+                            String.valueOf(phase),
+                            entry.activity,
+                            entry.category,
+                            money(entry.laborCost),
+                            String.valueOf(entry.numWorkers),
+                            money(entry.materialCost),
+                            money(entry.equipmentCost),
+                            money(entry.miscCost),
+                            entry.notes,
+                            money(entry.getTotal())
+                    }, false);
+                    phaseTotal += entry.getTotal();
                 }
-                
-                paint.setFakeBoldText(true);
-                canvas.drawText(String.format(Locale.getDefault(), "Phase %d Total: ₱%,.2f", phase, phaseTotal), margin, y, paint);
-                y += 30;
+                grand += phaseTotal;
+                pdf.ensureRow();
+                pdf.drawRow(new String[] {
+                        "", "", "Phase " + phase + " total", "", "", "", "", "", "", "", money(phaseTotal)
+                }, true);
             }
-            
-            document.finishPage(page);
-            
-            // Save file
-            File downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
-            String fileName = "Expenses_" + cultivar + "_" + new SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(new Date()) + ".pdf";
-            File file = new File(downloadsDir, fileName);
-            
-            FileOutputStream fos = new FileOutputStream(file);
-            document.writeTo(fos);
-            document.close();
-            fos.close();
-            
-            Toast.makeText(this, "PDF exported to Downloads: " + fileName, Toast.LENGTH_LONG).show();
+            pdf.ensureRow();
+            pdf.drawRow(new String[] {
+                    "", "", "Grand total", "", "", "", "", "", "", "", money(grand)
+            }, true);
+            document.finishPage(pdf.page);
+
+            String fileName = "Expenses Overview for " + ExportFileHelper.safeFileName(
+                    cultivar != null ? cultivar : "Expenses") + ".pdf";
+            File file = ExportFileHelper.createExportFile(this, fileName);
+            try (FileOutputStream output = new FileOutputStream(file)) {
+                document.writeTo(output);
+            }
+            ExportFileHelper.publishToDownloads(this, file);
+            Toast.makeText(this, "Saved to Downloads/TomatoApp: " + file.getName(), Toast.LENGTH_LONG).show();
         } catch (Exception e) {
             Toast.makeText(this, "Error exporting PDF: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+        } finally {
+            try {
+                document.close();
+            } catch (Exception ignored) {
+                // The page may already be closed after a failed write.
+            }
         }
     }
-    
+
     private void exportToCSV() {
         if (allExpensesByPhase.isEmpty()) {
             Toast.makeText(this, "No expenses to export", Toast.LENGTH_SHORT).show();
             return;
         }
-        
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) 
-                    != PackageManager.PERMISSION_GRANTED) {
-                ActivityCompat.requestPermissions(this, 
-                    new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, 1002);
-                return;
-            }
-        }
-        
         try {
-            File downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
-            String fileName = "Expenses_" + cultivar + "_" + new SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(new Date()) + ".csv";
-            File file = new File(downloadsDir, fileName);
-            
-            FileWriter writer = new FileWriter(file);
-            
-            // Write header
-            writer.append("Cultivar,").append(cultivar != null ? cultivar : "").append("\n");
-            writer.append("Date Range,").append(dateRangeHeader.getText().toString()).append("\n\n");
-            
-            SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd", Locale.getDefault());
-            SimpleDateFormat displayFormat = SettingsPreferences.getDateFormatInstance(this);
-            
-            String[] phaseNames = {
-                "Phase 1: Land & Soil Preparation",
-                "Phase 2: Vegetative",
-                "Phase 3: Flowering",
-                "Phase 4: Maturity",
-                "Phase 5: Post-harvest"
-            };
-            
-            // Write each phase
-            for (int phase = 1; phase <= 5; phase++) {
-                List<ExpenseEntry> expenses = allExpensesByPhase.get(phase);
-                if (expenses == null || expenses.isEmpty()) continue;
-                
-                writer.append("\n").append(phaseNames[phase - 1]).append("\n");
-                writer.append("Date,Activity,Category,Labor Cost,Number of Workers,Material Cost,Equipment/Tools Cost,Miscellaneous Cost,Notes,Total Cost\n");
-                
-                double phaseTotal = 0;
-                for (ExpenseEntry entry : expenses) {
-                    try {
-                        Date date = sdf.parse(entry.date);
-                        String dateStr = date != null ? displayFormat.format(date) : entry.date;
-                        String activity = entry.activity != null ? entry.activity.replace(",", ";") : "";
-                        String category = entry.category != null ? entry.category.replace(",", ";") : "";
-                        String notes = entry.notes != null ? entry.notes.replace(",", ";") : "";
-                        
-                        writer.append(dateStr).append(",")
-                              .append(activity).append(",")
-                              .append(category).append(",")
-                              .append(String.format(Locale.getDefault(), "%.2f", entry.laborCost)).append(",")
-                              .append(String.valueOf(entry.numWorkers)).append(",")
-                              .append(String.format(Locale.getDefault(), "%.2f", entry.materialCost)).append(",")
-                              .append(String.format(Locale.getDefault(), "%.2f", entry.equipmentCost)).append(",")
-                              .append(String.format(Locale.getDefault(), "%.2f", entry.miscCost)).append(",")
-                              .append(notes).append(",")
-                              .append(String.format(Locale.getDefault(), "%.2f", entry.getTotal())).append("\n");
-                        phaseTotal += entry.getTotal();
-                    } catch (Exception e) {
-                        // Skip invalid entries
+            String fileName = "Expenses Overview for " + ExportFileHelper.safeFileName(
+                    cultivar != null ? cultivar : "Expenses") + ".csv";
+            File file = ExportFileHelper.createExportFile(this, fileName);
+            try (FileWriter writer = new FileWriter(file)) {
+                writer.append("Date,Phase,Activity,Category,Labor Cost (PHP),Number of Workers,")
+                        .append("Material Cost (PHP),Equipment/Tools Cost (PHP),Miscellaneous Cost (PHP),")
+                        .append("Notes,Total Cost (PHP)\n");
+                for (int phase = 1; phase <= 5; phase++) {
+                    List<ExpenseEntry> expenses = allExpensesByPhase.get(phase);
+                    if (expenses == null) continue;
+                    for (ExpenseEntry entry : expenses) {
+                        writer.append(csv(isoDay(entry.date))).append(',')
+                                .append(String.valueOf(phase)).append(',')
+                                .append(csv(entry.activity)).append(',')
+                                .append(csv(entry.category)).append(',')
+                                .append(money(entry.laborCost)).append(',')
+                                .append(String.valueOf(entry.numWorkers)).append(',')
+                                .append(money(entry.materialCost)).append(',')
+                                .append(money(entry.equipmentCost)).append(',')
+                                .append(money(entry.miscCost)).append(',')
+                                .append(csv(entry.notes)).append(',')
+                                .append(money(entry.getTotal())).append('\n');
                     }
                 }
-                writer.append("Phase Total,,,,,,,,,").append(String.format(Locale.getDefault(), "%.2f", phaseTotal)).append("\n");
             }
-            
-            writer.flush();
-            writer.close();
-            
-            Toast.makeText(this, "CSV exported to Downloads: " + fileName, Toast.LENGTH_LONG).show();
+            ExportFileHelper.publishToDownloads(this, file);
+            Toast.makeText(this, "Saved to Downloads/TomatoApp: " + file.getName(), Toast.LENGTH_LONG).show();
         } catch (Exception e) {
             Toast.makeText(this, "Error exporting CSV: " + e.getMessage(), Toast.LENGTH_SHORT).show();
         }
     }
-    
-    @Override
-    public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-            if (requestCode == 1001) {
-                exportToPDF();
-            } else if (requestCode == 1002) {
-                exportToCSV();
+
+    private static String money(double value) {
+        return String.format(Locale.US, "%.2f", value);
+    }
+
+    private static String csv(String value) {
+        if (value == null) return "";
+        if (value.contains(",") || value.contains("\"") || value.contains("\n") || value.contains("\r")) {
+            return "\"" + value.replace("\"", "\"\"") + "\"";
+        }
+        return value;
+    }
+
+    private static String isoDay(String value) {
+        if (value == null) return "";
+        String text = value.trim();
+        if (text.length() >= 10 && text.charAt(4) == '-' && text.charAt(7) == '-') {
+            String day = text.substring(0, 10);
+            for (int i = 0; i < 10; i++) {
+                if (i == 4 || i == 7) continue;
+                char c = day.charAt(i);
+                if (c < '0' || c > '9') return text;
             }
-        } else {
-            Toast.makeText(this, "Permission denied. Cannot export file.", Toast.LENGTH_SHORT).show();
+            return day;
+        }
+        return text;
+    }
+
+    private final class ExpensePdf {
+        final PdfDocument document;
+        final TextPaint textPaint = textPaint(9, false);
+        final TextPaint boldPaint = textPaint(9, true);
+        final Paint headerBg = new Paint();
+        PdfDocument.Page page;
+        Canvas canvas;
+        int pageNumber;
+        float y;
+        boolean tableOpen;
+
+        ExpensePdf(PdfDocument document) {
+            this.document = document;
+            headerBg.setColor(0xFFE0E0E0);
+            startPage();
+        }
+
+        void startPage() {
+            pageNumber++;
+            page = document.startPage(new PdfDocument.PageInfo.Builder(
+                    PDF_WIDTH, PDF_HEIGHT, pageNumber).create());
+            canvas = page.getCanvas();
+            y = PDF_MARGIN;
+            if (tableOpen) drawHeader();
+        }
+
+        void newPage() {
+            document.finishPage(page);
+            startPage();
+        }
+
+        void line(String text, int size, boolean bold) {
+            TextPaint paint = textPaint(size, bold);
+            if (y + size + 8 > PDF_HEIGHT - PDF_MARGIN) newPage();
+            canvas.drawText(text == null ? "" : text, PDF_MARGIN, y + size, paint);
+            y += size + 6;
+        }
+
+        void ensureRow() {
+            if (y + 16 > PDF_HEIGHT - PDF_MARGIN) newPage();
+        }
+
+        void drawHeader() {
+            tableOpen = false;
+            if (y + 28 > PDF_HEIGHT - PDF_MARGIN) {
+                document.finishPage(page);
+                pageNumber++;
+                page = document.startPage(new PdfDocument.PageInfo.Builder(
+                        PDF_WIDTH, PDF_HEIGHT, pageNumber).create());
+                canvas = page.getCanvas();
+                y = PDF_MARGIN;
+            }
+            float top = y;
+            canvas.drawRect(PDF_MARGIN, top, PDF_WIDTH - PDF_MARGIN, top + 16, headerBg);
+            float x = PDF_MARGIN;
+            for (int i = 0; i < PDF_HEADERS.length; i++) {
+                canvas.drawText(fit(PDF_HEADERS[i], PDF_WIDTHS[i] - 4, boldPaint), x + 2, top + 12, boldPaint);
+                x += PDF_WIDTHS[i];
+            }
+            y = top + 20;
+            tableOpen = true;
+        }
+
+        void drawRow(String[] values, boolean bold) {
+            TextPaint paint = bold ? boldPaint : textPaint;
+            float x = PDF_MARGIN;
+            for (int i = 0; i < values.length && i < PDF_WIDTHS.length; i++) {
+                String text = values[i] == null ? "" : values[i];
+                boolean moneyColumn = i == 4 || i == 6 || i == 7 || i == 8 || i == 10;
+                String shown = fit(text, PDF_WIDTHS[i] - 4, paint);
+                float left = moneyColumn
+                        ? x + PDF_WIDTHS[i] - 2 - paint.measureText(shown)
+                        : x + 2;
+                canvas.drawText(shown, left, y + 11, paint);
+                x += PDF_WIDTHS[i];
+            }
+            y += 14;
+        }
+
+        String fit(String text, float width, TextPaint paint) {
+            if (paint.measureText(text) <= width) return text;
+            String ellipsis = "...";
+            int end = text.length();
+            while (end > 0 && paint.measureText(text.substring(0, end) + ellipsis) > width) end--;
+            return (end == 0 ? "" : text.substring(0, end)) + ellipsis;
         }
     }
+
+    private static TextPaint textPaint(int size, boolean bold) {
+        TextPaint paint = new TextPaint();
+        paint.setTextSize(size);
+        paint.setFakeBoldText(bold);
+        paint.setAntiAlias(true);
+        paint.setColor(Color.BLACK);
+        return paint;
+    }
+
 }
