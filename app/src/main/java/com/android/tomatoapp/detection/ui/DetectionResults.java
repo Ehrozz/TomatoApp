@@ -17,6 +17,7 @@ import com.android.tomatoapp.R;
 import com.android.tomatoapp.core.ui.BaseBottomNavActivity;
 import com.android.tomatoapp.detection.data.DetectionHistoryManager;
 import com.android.tomatoapp.detection.utils.ScanResultReader;
+import com.android.tomatoapp.detection.utils.ScanSummary;
 import com.google.android.material.card.MaterialCardView;
 
 import java.io.File;
@@ -201,13 +202,17 @@ public class DetectionResults extends BaseBottomNavActivity {
                 } else {
                     finding2.setText("Ripeness: Not detected");
                 }
-                int dPhase = intent.getIntExtra("detectionPhase", 0);
-                if (dPhase > 0) {
-                    finding3.setText("Growth stage: Phase " + dPhase);
-                } else if (prevention != null && !prevention.isEmpty()) {
-                    finding3.setText(prevention);
+                if ("Leaf".equals(ScanSummary.of(title, description, accuracy).scanType)) {
+                    finding3.setText(ScanResultReader.findingTypeLine(title, description));
                 } else {
-                    finding3.setText("Growth stage: Not specified");
+                    int dPhase = intent.getIntExtra("detectionPhase", 0);
+                    if (dPhase > 0) {
+                        finding3.setText("Growth stage: Phase " + dPhase);
+                    } else if (prevention != null && !prevention.isEmpty()) {
+                        finding3.setText(prevention);
+                    } else {
+                        finding3.setText("Growth stage: Not specified");
+                    }
                 }
             }
 

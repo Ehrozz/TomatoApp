@@ -55,13 +55,14 @@ public final class ScanResultReader {
                 || line.contains("did not recognize");
     }
 
-    /** The five infectious diseases. Physiological disorders are not included. */
+    /** Infectious diseases. Physiological disorders are not included. */
     public static boolean isInfectiousDisease(String title) {
         String name = lower(title);
         return name.contains("anthracnose")
                 || name.contains("bacterial spot")
                 || name.contains("early blight")
                 || name.contains("late blight")
+                || name.contains("leaf mold")
                 || name.contains("yellow leaf curl")
                 || name.contains("leaf curl virus");
     }

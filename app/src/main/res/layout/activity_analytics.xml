@@ -79,16 +79,24 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
+                        android:minHeight="48dp"
                         android:text="Financial"
-                        android:textAllCaps="false" />
+                        android:textAllCaps="false"
+                        app:cornerRadius="24dp"
+                        app:strokeColor="@color/blue"
+                        app:strokeWidth="1dp" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnTabDisease"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
+                        android:minHeight="48dp"
                         android:text="Disease"
-                        android:textAllCaps="false" />
+                        android:textAllCaps="false"
+                        app:cornerRadius="24dp"
+                        app:strokeColor="@color/blue"
+                        app:strokeWidth="1dp" />
                 </com.google.android.material.button.MaterialButtonToggleGroup>
 
                 <!-- Stats Grid (Simulating HTML design) -->
@@ -117,7 +125,7 @@
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="ADJ PROFIT"
+                                android:text="TOTAL PROFIT (SAVED)"
                                 android:textColor="@color/muted"
                                 android:textSize="10sp"
                                 android:textStyle="bold" />
@@ -195,7 +203,7 @@
                                 android:background="@drawable/bg_analytics_spinner"
                                 android:layout_marginEnd="6dp"
                                 android:paddingStart="12dp"
-                                android:paddingEnd="12dp" />
+                                android:paddingEnd="36dp" />
                                 
                             <Spinner
                                 android:id="@+id/seasonFilterSpinner"
@@ -205,7 +213,7 @@
                                 android:background="@drawable/bg_analytics_spinner"
                                 android:layout_marginStart="6dp"
                                 android:paddingStart="12dp"
-                                android:paddingEnd="12dp" />
+                                android:paddingEnd="36dp" />
                         </LinearLayout>
                         
                         <Spinner
@@ -215,7 +223,7 @@
                             android:background="@drawable/bg_analytics_spinner"
                             android:layout_marginBottom="12dp"
                             android:paddingStart="12dp"
-                            android:paddingEnd="12dp" />
+                            android:paddingEnd="36dp" />
 
                         <LinearLayout
                             android:layout_width="match_parent"
@@ -304,7 +312,7 @@
                                     <TextView
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
-                                        android:text="💰 Adjusted Profit per Area"
+                                        android:text="💰 Profit per Hectare (₱/ha)"
                                         android:textStyle="bold"
                                         android:textColor="@color/text_primary"
                                         android:textSize="15sp"

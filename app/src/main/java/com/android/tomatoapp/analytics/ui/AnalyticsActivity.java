@@ -1,7 +1,9 @@
 package com.android.tomatoapp.analytics.ui;
 
 import android.content.Intent;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
+import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Bundle;
 import android.util.Log;
@@ -168,6 +170,7 @@ public class AnalyticsActivity extends BaseBottomNavActivity {
                 diseaseTab = checkedId == R.id.btnTabDisease;
                 applyTab();
             }
+            styleTabs();
         });
 
         if (btnExportPdf != null) {
@@ -190,7 +193,26 @@ public class AnalyticsActivity extends BaseBottomNavActivity {
             });
         }
         ((com.google.android.material.button.MaterialButton) findViewById(R.id.btnTabFinancial)).setChecked(true);
+        styleTabs();
         applyTab();
+    }
+
+    private void styleTabs() {
+        int blue = getColor(R.color.blue);
+        int white = getColor(R.color.white);
+        ColorStateList background = new ColorStateList(
+                new int[][]{{android.R.attr.state_checked}, {}},
+                new int[]{blue, Color.TRANSPARENT});
+        ColorStateList text = new ColorStateList(
+                new int[][]{{android.R.attr.state_checked}, {}},
+                new int[]{white, blue});
+        for (int id : new int[]{R.id.btnTabFinancial, R.id.btnTabDisease}) {
+            com.google.android.material.button.MaterialButton button = findViewById(id);
+            if (button == null) continue;
+            button.setBackgroundTintList(background);
+            button.setTextColor(text);
+            button.setTypeface(null, button.isChecked() ? Typeface.BOLD : Typeface.NORMAL);
+        }
     }
 
     private void setupViewModeSelector() {
@@ -243,6 +265,7 @@ public class AnalyticsActivity extends BaseBottomNavActivity {
         com.google.android.material.button.MaterialButton matchingTab =
                 findViewById(diseaseTab ? R.id.btnTabDisease : R.id.btnTabFinancial);
         if (matchingTab != null) matchingTab.setChecked(true);
+        styleTabs();
         applyTab();
         loadData();
     }
@@ -476,12 +499,10 @@ public class AnalyticsActivity extends BaseBottomNavActivity {
         double totalProfit = 0.0;
         double weightedCompletionSum = 0.0;
         double weightedCompletionArea = 0.0;
-        boolean anySaved = false;
         for (WorkProgramEntity program : programs) {
+            if (program == null) continue;
             FinanceSummary finance = FinanceSummary.of(program);
-            if (!finance.hasProfit()) continue;
-            anySaved = true;
-            totalProfit += finance.profit;
+            if (finance.hasProfit()) totalProfit += finance.profit;
             if (program.areaSize > 0) {
                 weightedCompletionSum += program.completionRate * program.areaSize;
                 weightedCompletionArea += program.areaSize;
@@ -489,11 +510,6 @@ public class AnalyticsActivity extends BaseBottomNavActivity {
                 weightedCompletionSum += program.completionRate;
                 weightedCompletionArea += 1.0;
             }
-        }
-        if (!anySaved) {
-            tvNetProfitStat.setText("₱0.0k");
-            tvCompletionStat.setText("0%");
-            return;
         }
 
         double avgCompletion = weightedCompletionArea > 0 ? weightedCompletionSum / weightedCompletionArea : 0.0;
@@ -924,7 +940,7 @@ public class AnalyticsActivity extends BaseBottomNavActivity {
             index++;
         }
 
-        BarDataSet dataSet = new BarDataSet(entries, "Profit per area");
+        BarDataSet dataSet = new BarDataSet(entries, "Profit per hectare (₱/ha)");
         // Use vibrant colors matching the design
         dataSet.setColors(
                 getResources().getColor(R.color.sidebar_dark_green, null),
@@ -957,7 +973,7 @@ public class AnalyticsActivity extends BaseBottomNavActivity {
         if (completionChart == null) {
             return;
         }
-        List<AnalyticsManager.CultivarSummary> chartSummaries = savedChartSummaries();
+        List<AnalyticsManager.CultivarSummary> chartSummaries = new ArrayList<>(displayedSummaries);
         if (chartSummaries.isEmpty()) {
             completionChart.clear();
             return;

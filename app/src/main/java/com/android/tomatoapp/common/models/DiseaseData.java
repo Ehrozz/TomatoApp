@@ -28,6 +28,19 @@ public class DiseaseData {
                 "No pests present."
         ));
 
+        // Leaf-only healthy result. Not listed in the information guide.
+        diseaseMap.put("Healthy Tomato Leaf", new DiseaseInfo(
+                "This tomato leaf shows no visible signs of disease.",
+                "No disease-causing pathogen present.",
+                "• Maintain good farming practices\n" +
+                        "• Ensure proper irrigation, spacing, and nutrition\n" +
+                        "• Regularly monitor leaves for early signs of pests or diseases",
+                "No treatment needed. Continue with preventive care and monitoring.",
+                "None",
+                "No symptoms present. The leaf is green, with no spots, yellowing, curling, or mold.",
+                "No pests present."
+        ));
+
         diseaseMap.put("Tomato Leaf Curl Virus (TLCV)", new DiseaseInfo(
                 "TYLCV-infected tomato plants show stunted growth, yellowing and upward curling of young leaves, reduced flowering, and poor fruit set. Severe infections can cause major yield loss.",
                 "Viral disease transmitted primarily by whiteflies (Bemisia tabaci). Use certified, virus-tested seed and transplants; seed transmission is not the main route of field spread.",

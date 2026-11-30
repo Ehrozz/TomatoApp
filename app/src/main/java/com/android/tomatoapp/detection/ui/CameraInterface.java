@@ -1034,7 +1034,10 @@ public class CameraInterface extends BaseBottomNavActivity {
             RoiPipeline.RoiInput roi = roiPipeline.prepare(bitmap);
             modelInput = roi.bitmap;
             putRoi(results, roi);
+            results.put("luminance", String.valueOf(roi.luminance));
             LeafScanRunner.Scan scan = leafScanRunner.analyze(this, modelInput);
+            results.put("leafNorm", scan.error != null ? "" : scan.norm);
+            results.put("leafProbs", scan.error != null ? "" : scan.probs);
             if (scan.error != null || scan.decision == null) {
                 String reason = scan.error == null ? "Leaf detection failed." : scan.error;
                 results.put("title", "Model Error");
@@ -1048,10 +1051,14 @@ public class CameraInterface extends BaseBottomNavActivity {
             }
             LeafDecision.Result decision = scan.decision;
             float lead = decision.topProbability - decision.secondProbability;
-            results.put("accepted", String.valueOf(decision.accepted));
-            results.put("status", decision.status);
-            results.put("statusTitle", decision.statusTitle);
-            results.put("rejectionReason", decision.rejectionReason);
+            boolean poorImage = roi.luminance < 40f || roi.luminance > 220f;
+            boolean accepted = decision.accepted && !poorImage;
+            results.put("accepted", String.valueOf(accepted));
+            results.put("status", poorImage ? "POOR_IMAGE" : decision.status);
+            results.put("statusTitle", poorImage ? "Poor Image Quality" : decision.statusTitle);
+            results.put("rejectionReason", poorImage
+                    ? "Too dark or too bright. Retake in daylight."
+                    : decision.rejectionReason);
             results.put("top1Name", decision.topLabel);
             results.put("top1Prob", String.format(Locale.US, "%.4f", decision.topProbability));
             results.put("top2Name", decision.secondLabel);
@@ -1060,9 +1067,9 @@ public class CameraInterface extends BaseBottomNavActivity {
             results.put("minConfidence", "0.80");
             results.put("minLead", "0.15");
             results.put("topPredictions", scan.topPredictions);
-            if (!decision.accepted) {
+            if (!accepted) {
                 results.put("accuracy", "0%");
-                results.put("description", decision.rejectionReason);
+                results.put("description", results.get("rejectionReason"));
                 return results;
             }
             results.put("title", decision.title);
@@ -1071,8 +1078,15 @@ public class CameraInterface extends BaseBottomNavActivity {
             results.put("conditionType", decision.conditionType);
             results.put("notificationTitle", decision.notificationTitle);
             results.put("notificationMessage", decision.notificationMessage);
+            if (!TextUtils.isEmpty(decision.rejectionReason)) {
+                results.put("confidenceWarning", decision.rejectionReason);
+            }
             DiseaseInfo info = DiseaseData.getDiseaseInfo(decision.lookupKey);
-            StringBuilder description = new StringBuilder(decision.title);
+            StringBuilder description = new StringBuilder();
+            if (!TextUtils.isEmpty(decision.rejectionReason)) {
+                description.append(decision.rejectionReason).append("\n\n");
+            }
+            description.append(decision.title);
             if (info != null) {
                 description.append("\n\n").append(info.getDescription());
                 results.put("symptoms", info.getSymptoms());
@@ -1548,6 +1562,8 @@ public class CameraInterface extends BaseBottomNavActivity {
         if (TEST_LOGGING) {
             if (currentModelType == ModelType.FRUITS) {
                 DetectionTestLog.appendFruitV2(this, imageUri.getLastPathSegment(), detectionResults);
+            } else if (currentModelType == ModelType.LEAVES) {
+                DetectionTestLog.appendLeaf(this, imageUri.getLastPathSegment(), detectionResults);
             } else {
                 DetectionTestLog.append(this, currentModelType.name(),
                         imageUri.getLastPathSegment(), detectionResults);
@@ -1608,9 +1624,10 @@ public class CameraInterface extends BaseBottomNavActivity {
         }
         String title = detectionResults != null ? detectionResults.get("statusTitle") : null;
         if (TextUtils.isEmpty(title)) title = "Retake Photo";
-        String retake = currentModelType == ModelType.FRUITS ? "one tomato fruit"
-                : currentModelType == ModelType.LEAVES ? "one tomato leaf" : "the pest up close";
-        message += "\n\nPlease retake a clear photo of " + retake + ".";
+        if (currentModelType != ModelType.LEAVES) {
+            String retake = currentModelType == ModelType.FRUITS ? "one tomato fruit" : "the pest up close";
+            message += "\n\nPlease retake a clear photo of " + retake + ".";
+        }
         if (detectionResults != null && "true".equals(detectionResults.get("moveCloser"))) {
             message += "\nMove closer to the subject.";
         }

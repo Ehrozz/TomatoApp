@@ -80,4 +80,35 @@ public final class DetectionTestLog {
             writer.write(row.append("\n").toString());
         } catch (IOException ignored) { }
     }
+
+    /**
+     * Leaf-scan log, in its own file. The header is written only when the file is created.
+     * Rejected rows are included. Commas and newlines inside a cell are replaced the same way as the other logs.
+     */
+    public static synchronized void appendLeaf(Context context, String image, Map<String, String> r) {
+        File dir = context.getExternalFilesDir("test_logs");
+        if (dir == null || r == null) return;
+        File file = new File(dir, "detection_log_leaf.csv");
+        boolean isNew = !file.exists();
+        String header = "timestamp,image,leaf_norm,status,accepted,top1,top1_prob,top2,top2_prob,"
+                + "lead,probs,app_message,roi_rect,roi_crop_used,roi_blurred,move_closer,luminance";
+        try (FileWriter writer = new FileWriter(file, true)) {
+            if (isNew) writer.write(header + "\n");
+            String time = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date());
+            String[] cols = {
+                    time, image,
+                    r.get("leafNorm"), r.get("status"), r.get("accepted"),
+                    r.get("top1Name"), r.get("top1Prob"), r.get("top2Name"), r.get("top2Prob"),
+                    r.get("lead"), r.get("leafProbs"), r.get("rejectionReason"),
+                    r.get("roiRect"), r.get("roiCropUsed"), r.get("roiBlurred"), r.get("moveCloser"),
+                    r.get("luminance")
+            };
+            StringBuilder row = new StringBuilder();
+            for (int i = 0; i < cols.length; i++) {
+                if (i > 0) row.append(',');
+                row.append(cols[i] == null ? "" : cols[i].replace(',', ';').replace('\n', ' '));
+            }
+            writer.write(row.append("\n").toString());
+        } catch (IOException ignored) { }
+    }
 }

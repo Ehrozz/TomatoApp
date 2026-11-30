@@ -33,6 +33,10 @@ public class AnalyticsPdfExporter {
     private static final int TITLE_SIZE = 16;
     private static final int HEADER_SIZE = 14;
     private static final int TEXT_SIZE = 9;
+    private static final int CELL_PAD = 6;
+    private static final int ALIGN_LEFT = 0;
+    private static final int ALIGN_CENTER = 1;
+    private static final int ALIGN_RIGHT = 2;
 
     /**
      * Export the work programs the user ticked in the dialog.
@@ -105,49 +109,47 @@ public class AnalyticsPdfExporter {
                 Locale.getDefault()).format(new Date()), DISEASE_MARGIN, pdf.y, pdf.textPaint);
         pdf.y += 22;
 
+        int programsWithoutScans = 0;
         for (DiseaseExportGroup g : groups) {
+            if (g == null) continue;
+            if (g.rows.isEmpty()) {
+                if (!isUnlinked(g)) programsWithoutScans++;
+                continue;
+            }
+
+            boolean showRipeness = hasRipeness(g);
             pdf.tableOpen = false;
+            pdf.configureColumns(showRipeness);
             pdf.ensure(88);
             pdf.canvas.drawText(g.title != null ? g.title : "N/A", DISEASE_MARGIN, pdf.y, pdf.headerPaint);
             pdf.y += 18;
-            pdf.canvas.drawText("Start: " + (g.startDate != null ? g.startDate : "N/A")
-                    + " | Area: " + AreaFormat.label(g.area), DISEASE_MARGIN, pdf.y, pdf.textPaint);
-            pdf.y += 16;
-            pdf.drawWrapped(g.summaryLine(), pdf.textPaint, DISEASE_PAGE_WIDTH - 2 * DISEASE_MARGIN);
-            pdf.y += 8;
-
-            if (g.rows.isEmpty()) {
-                pdf.canvas.drawText("No scans yet", DISEASE_MARGIN, pdf.y, pdf.textPaint);
-                pdf.y += 22;
-                continue;
+            if (!isUnlinked(g)) {
+                String start = g.startDate != null ? g.startDate : "N/A";
+                String isoStart = FinanceSummary.isoDay(start);
+                pdf.canvas.drawText("Start: " + (isoStart.isEmpty() ? start : isoStart)
+                        + " | Area: " + AreaFormat.label(g.area), DISEASE_MARGIN, pdf.y, pdf.textPaint);
+                pdf.y += 16;
             }
+            pdf.drawWrapped(g.summaryLine(true), pdf.textPaint, DISEASE_PAGE_WIDTH - 2 * DISEASE_MARGIN);
+            pdf.y += 8;
 
             pdf.ensure(30);
             pdf.drawTableHeader();
             for (DiseaseExportGroup.Row r : g.rows) {
                 pdf.ensure(16);
-                String[] ordered = {
-                        r.displayDate,
-                        String.valueOf(r.phase),
-                        r.scanType,
-                        r.disease,
-                        r.status,
-                        r.ripeness,
-                        r.contagious,
-                        r.severity,
-                        confidenceNumber(r.confidence)
-                };
-                float x = DISEASE_MARGIN;
-                for (int i = 0; i < ordered.length; i++) {
-                    pdf.canvas.drawText(pdf.fit(ordered[i], pdf.widths[i] - 4), x + 2, pdf.y, pdf.tablePaint);
-                    x += pdf.widths[i];
-                }
+                pdf.drawCells(diseaseCells(r, showRipeness));
                 pdf.y += 14;
             }
             pdf.y += 16;
         }
 
         pdf.tableOpen = false;
+        if (programsWithoutScans > 0) {
+            pdf.ensure(22);
+            pdf.canvas.drawText("No scans yet for " + programsWithoutScans + " work program(s).",
+                    DISEASE_MARGIN, pdf.y, pdf.textPaint);
+            pdf.y += 22;
+        }
         pdf.drawReadingBox();
         pdf.document.finishPage(pdf.page);
 
@@ -167,8 +169,52 @@ public class AnalyticsPdfExporter {
     }
 
     private static String confidenceNumber(String confidence) {
-        if (confidence == null) return "";
-        return confidence.replace("%", "").trim();
+        if (confidence == null) return "\u2013";
+        String raw = confidence.replace("%", "").trim();
+        if (raw.isEmpty()) return "\u2013";
+        try {
+            return String.format(Locale.US, "%.1f", Double.parseDouble(raw));
+        } catch (NumberFormatException ignored) {
+            return "\u2013";
+        }
+    }
+
+    private static boolean isUnlinked(DiseaseExportGroup group) {
+        return "Unlinked scans".equals(group.title);
+    }
+
+    private static boolean hasRipeness(DiseaseExportGroup group) {
+        for (DiseaseExportGroup.Row row : group.rows) {
+            if (row.ripeness != null && !row.ripeness.trim().isEmpty()) return true;
+        }
+        return false;
+    }
+
+    private static String[] diseaseCells(DiseaseExportGroup.Row row, boolean showRipeness) {
+        String confidence = confidenceNumber(row.confidence);
+        if (showRipeness) {
+            return new String[] {
+                    row.isoDate,
+                    String.valueOf(row.phase),
+                    row.scanType,
+                    row.disease,
+                    row.status,
+                    row.ripeness,
+                    row.contagious,
+                    row.severity,
+                    confidence
+            };
+        }
+        return new String[] {
+                row.isoDate,
+                String.valueOf(row.phase),
+                row.scanType,
+                row.disease,
+                row.status,
+                row.contagious,
+                row.severity,
+                confidence
+        };
     }
 
     private static final int DISEASE_PAGE_WIDTH = 842;
@@ -193,11 +239,15 @@ public class AnalyticsPdfExporter {
         final Paint headerBg = new Paint();
         final Paint boxFill = new Paint();
         final Paint boxStroke = new Paint();
-        final String[] headers = {
+        String[] headers = {
                 "Date", "Phase", "Scan type", "Result", "Status",
                 "Ripeness", "Contagious", "Severity", "Conf (%)"
         };
-        final float[] widths = {70, 38, 48, 190, 70, 80, 70, 60, 50};
+        float[] widths = {70, 44, 60, 190, 78, 80, 70, 60, 58};
+        int[] align = {
+                ALIGN_LEFT, ALIGN_CENTER, ALIGN_LEFT, ALIGN_LEFT, ALIGN_LEFT,
+                ALIGN_LEFT, ALIGN_LEFT, ALIGN_LEFT, ALIGN_RIGHT
+        };
         PdfDocument.Page page;
         Canvas canvas;
         int pageNumber;
@@ -233,15 +283,61 @@ public class AnalyticsPdfExporter {
             if (resumeTable) drawTableHeader();
         }
 
+        void configureColumns(boolean showRipeness) {
+            if (showRipeness) {
+                headers = new String[] {
+                        "Date", "Phase", "Scan type", "Result", "Status",
+                        "Ripeness", "Contagious", "Severity", "Conf (%)"
+                };
+                widths = new float[] {70, 44, 60, 190, 78, 80, 70, 60, 58};
+                align = new int[] {
+                        ALIGN_LEFT, ALIGN_CENTER, ALIGN_LEFT, ALIGN_LEFT, ALIGN_LEFT,
+                        ALIGN_LEFT, ALIGN_LEFT, ALIGN_LEFT, ALIGN_RIGHT
+                };
+            } else {
+                headers = new String[] {
+                        "Date", "Phase", "Scan type", "Result", "Status",
+                        "Contagious", "Severity", "Conf (%)"
+                };
+                widths = new float[] {70, 44, 60, 270, 78, 70, 60, 58};
+                align = new int[] {
+                        ALIGN_LEFT, ALIGN_CENTER, ALIGN_LEFT, ALIGN_LEFT, ALIGN_LEFT,
+                        ALIGN_LEFT, ALIGN_LEFT, ALIGN_RIGHT
+                };
+            }
+        }
+
         void drawTableHeader() {
+            float bandTop = y;
+            float bandBottom = bandTop + 16;
+            canvas.drawRect(DISEASE_MARGIN, bandTop, DISEASE_PAGE_WIDTH - DISEASE_MARGIN, bandBottom, headerBg);
+            float baseline = bandBottom - 4;
             float x = DISEASE_MARGIN;
-            canvas.drawRect(DISEASE_MARGIN, y - 11, DISEASE_PAGE_WIDTH - DISEASE_MARGIN, y + 4, headerBg);
             for (int i = 0; i < headers.length; i++) {
-                canvas.drawText(fit(headers[i], widths[i] - 4), x + 2, y, tableHeaderPaint);
+                String shown = fit(headers[i], widths[i] - 2 * CELL_PAD, tableHeaderPaint);
+                float textWidth = tableHeaderPaint.measureText(shown);
+                canvas.drawText(shown, textLeft(x, widths[i], textWidth, align[i]), baseline, tableHeaderPaint);
                 x += widths[i];
             }
-            y += 16;
+            y = (int) bandBottom + 4;
             tableOpen = true;
+        }
+
+        void drawCells(String[] values) {
+            float x = DISEASE_MARGIN;
+            float baseline = y + 11;
+            for (int i = 0; i < values.length && i < widths.length; i++) {
+                String shown = fit(values[i], widths[i] - 2 * CELL_PAD, tablePaint);
+                float textWidth = tablePaint.measureText(shown);
+                canvas.drawText(shown, textLeft(x, widths[i], textWidth, align[i]), baseline, tablePaint);
+                x += widths[i];
+            }
+        }
+
+        float textLeft(float x, float columnWidth, float textWidth, int alignment) {
+            if (alignment == ALIGN_RIGHT) return x + columnWidth - CELL_PAD - textWidth;
+            if (alignment == ALIGN_CENTER) return x + (columnWidth - textWidth) / 2f;
+            return x + CELL_PAD;
         }
 
         void drawWrapped(String text, TextPaint paint, int width) {
@@ -286,12 +382,12 @@ public class AnalyticsPdfExporter {
             y = (int) bottom + 8;
         }
 
-        String fit(String text, float width) {
+        String fit(String text, float width, TextPaint paint) {
             if (text == null) return "";
-            if (tablePaint.measureText(text) <= width) return text;
+            if (paint.measureText(text) <= width) return text;
             String ellipsis = "...";
             int end = text.length();
-            while (end > 0 && tablePaint.measureText(text.substring(0, end) + ellipsis) > width) {
+            while (end > 0 && paint.measureText(text.substring(0, end) + ellipsis) > width) {
                 end--;
             }
             return (end == 0 ? "" : text.substring(0, end)) + ellipsis;
@@ -322,7 +418,7 @@ public class AnalyticsPdfExporter {
         boolean headersActive;
         String[] headers = new String[0];
         float[] widths = new float[0];
-        boolean[] numeric = new boolean[0];
+        int[] align = new int[0];
 
         FinanceReport() {
             headerBg.setColor(0xFFE0E0E0);
@@ -351,7 +447,8 @@ public class AnalyticsPdfExporter {
                     new String[] {"Cultivar / Variety", "Area (ha / m²)", "No. of Plants Planted",
                             "Start Date", "Income (₱)", "Expenses (₱)", "Profit (₱)"},
                     new float[] {140, 130, 90, 90, 105, 105, 105},
-                    new boolean[] {false, false, true, false, true, true, true});
+                    new int[] {ALIGN_LEFT, ALIGN_LEFT, ALIGN_RIGHT, ALIGN_LEFT,
+                            ALIGN_RIGHT, ALIGN_RIGHT, ALIGN_RIGHT});
             double areaTotal = 0;
             long plantTotal = 0;
             double incomeTotal = 0;
@@ -401,13 +498,19 @@ public class AnalyticsPdfExporter {
                     new String[] {"Work Program (Cultivar)", "Plants Planted", "Estimated Yield (kg)",
                             "Estimated Harvest Date", "Cost per kg (₱/kg)"},
                     new float[] {250, 100, 120, 140, 120},
-                    new boolean[] {false, true, true, false, true});
+                    new int[] {ALIGN_LEFT, ALIGN_RIGHT, ALIGN_RIGHT, ALIGN_LEFT, ALIGN_RIGHT});
+            boolean footnoteActual = false;
+            boolean footnoteNoExpenses = false;
             for (WorkProgramEntity program : programs) {
                 if (program == null) continue;
                 FinanceSummary finance = FinanceSummary.of(program);
                 String cost = "n/a";
-                if (FinanceSummary.available(finance.costPerKg)) {
-                    cost = peso(finance.costPerKg) + ("Actual".equals(finance.yieldBasis) ? " *" : "");
+                if (finance.saved && finance.expensesUsed == 0) {
+                    footnoteNoExpenses = true;
+                } else if (FinanceSummary.available(finance.costPerKg)) {
+                    boolean actual = "Actual".equals(finance.yieldBasis);
+                    cost = peso(finance.costPerKg) + (actual ? " *" : "");
+                    if (actual) footnoteActual = true;
                 }
                 row(new String[] {
                         programLabel(program),
@@ -418,7 +521,8 @@ public class AnalyticsPdfExporter {
                         cost
                 }, textPaint);
             }
-            wrapped("* based on the recorded actual harvest yield");
+            if (footnoteActual) wrapped("* based on the recorded actual harvest yield");
+            if (footnoteNoExpenses) wrapped("Cost per kg shows n/a until expenses are recorded.");
 
             section("Assumptions behind the estimates");
             beginTable(
@@ -426,7 +530,8 @@ public class AnalyticsPdfExporter {
                             "Fruit Weight (g/fruit)", "Expected Loss (%)", "Selling Price (₱/kg)",
                             "Yield per Hectare (kg/ha)"},
                     new float[] {200, 80, 110, 100, 90, 100, 90},
-                    new boolean[] {false, false, true, true, true, true, true});
+                    new int[] {ALIGN_LEFT, ALIGN_LEFT, ALIGN_RIGHT, ALIGN_RIGHT,
+                            ALIGN_RIGHT, ALIGN_RIGHT, ALIGN_RIGHT});
             for (WorkProgramEntity program : programs) {
                 if (program == null) continue;
                 FinanceSummary finance = FinanceSummary.of(program);
@@ -498,10 +603,10 @@ public class AnalyticsPdfExporter {
             y += layout.getHeight() + 8;
         }
 
-        void beginTable(String[] headers, float[] widths, boolean[] numeric) {
+        void beginTable(String[] headers, float[] widths, int[] align) {
             this.headers = headers;
             this.widths = widths;
-            this.numeric = numeric;
+            this.align = align;
             headersActive = false;
             if (y + 72 > PAGE_HEIGHT - MARGIN) newPage();
             headersActive = true;
@@ -512,9 +617,12 @@ public class AnalyticsPdfExporter {
             int maxHeight = (int) headerPaint.getTextSize();
             StaticLayout[] layouts = new StaticLayout[headers.length];
             for (int i = 0; i < headers.length; i++) {
-                int width = Math.max(8, (int) widths[i] - 6);
+                int width = Math.max(1, (int) widths[i] - 2 * CELL_PAD);
+                Layout.Alignment alignment = Layout.Alignment.ALIGN_NORMAL;
+                if (align[i] == ALIGN_RIGHT) alignment = Layout.Alignment.ALIGN_OPPOSITE;
+                else if (align[i] == ALIGN_CENTER) alignment = Layout.Alignment.ALIGN_CENTER;
                 layouts[i] = StaticLayout.Builder.obtain(headers[i], 0, headers[i].length(), headerPaint, width)
-                        .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                        .setAlignment(alignment)
                         .setIncludePad(false)
                         .build();
                 maxHeight = Math.max(maxHeight, layouts[i].getHeight());
@@ -525,7 +633,7 @@ public class AnalyticsPdfExporter {
             float x = MARGIN;
             for (int i = 0; i < layouts.length; i++) {
                 canvas.save();
-                canvas.translate(x + 3, top + 3);
+                canvas.translate(x + CELL_PAD, bottom - 4 - layouts[i].getHeight());
                 layouts[i].draw(canvas);
                 canvas.restore();
                 x += widths[i];
@@ -539,9 +647,11 @@ public class AnalyticsPdfExporter {
             float baseline = y + textPaint.getTextSize();
             for (int i = 0; i < values.length && i < widths.length; i++) {
                 String text = values[i] == null ? "" : values[i];
-                boolean right = numeric[i] && looksNumeric(text);
-                String shown = fit(text, widths[i] - 6, paint);
-                float left = right ? x + widths[i] - 3 - paint.measureText(shown) : x + 3;
+                String shown = fit(text, widths[i] - 2 * CELL_PAD, paint);
+                float textWidth = paint.measureText(shown);
+                float left = x + CELL_PAD;
+                if (align[i] == ALIGN_RIGHT) left = x + widths[i] - CELL_PAD - textWidth;
+                else if (align[i] == ALIGN_CENTER) left = x + (widths[i] - textWidth) / 2f;
                 canvas.drawText(shown, left, baseline, paint);
                 x += widths[i];
             }
@@ -562,12 +672,6 @@ public class AnalyticsPdfExporter {
         String day(String value) {
             String iso = FinanceSummary.isoDay(value);
             return iso.isEmpty() ? "n/a" : iso;
-        }
-
-        boolean looksNumeric(String text) {
-            if (text.isEmpty()) return false;
-            char c = text.charAt(0);
-            return c == '₱' || c == '-' || (c >= '0' && c <= '9');
         }
 
         String fit(String text, float width, TextPaint paint) {

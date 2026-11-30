@@ -556,11 +556,19 @@ public class CurrentExpensesActivity extends BaseBottomNavActivity {
     private static final int PDF_WIDTH = 842;
     private static final int PDF_HEIGHT = 595;
     private static final int PDF_MARGIN = 36;
+    private static final int PDF_PAD = 6;
+    private static final int PDF_LEFT = 0;
+    private static final int PDF_CENTER = 1;
+    private static final int PDF_RIGHT = 2;
     private static final String[] PDF_HEADERS = {
-            "Date", "Phase", "Activity", "Category", "Labor (PHP)", "Workers",
-            "Material (PHP)", "Equipment (PHP)", "Misc (PHP)", "Notes", "Total (PHP)"
+            "Date", "Phase", "Activity", "Category", "Labor (₱)", "Workers",
+            "Material (₱)", "Equipment (₱)", "Misc (₱)", "Notes", "Total (₱)"
     };
-    private static final float[] PDF_WIDTHS = {78, 40, 100, 80, 72, 50, 72, 80, 70, 70, 58};
+    private static final float[] PDF_WIDTHS = {70, 44, 82, 68, 66, 54, 68, 84, 66, 100, 68};
+    private static final int[] PDF_ALIGN = {
+            PDF_LEFT, PDF_CENTER, PDF_LEFT, PDF_LEFT, PDF_RIGHT, PDF_CENTER,
+            PDF_RIGHT, PDF_RIGHT, PDF_RIGHT, PDF_LEFT, PDF_RIGHT
+    };
 
     private void exportToPDF() {
         if (allExpensesByPhase.isEmpty()) {
@@ -572,7 +580,21 @@ public class CurrentExpensesActivity extends BaseBottomNavActivity {
             ExpensePdf pdf = new ExpensePdf(document);
             pdf.line("Expenses Overview", 16, true);
             if (cultivar != null) pdf.line("Cultivar: " + cultivar, 9, false);
-            if (dateRangeHeader != null) pdf.line(dateRangeHeader.getText().toString(), 9, false);
+            String earliest = null;
+            String latest = null;
+            for (int phase = 1; phase <= 5; phase++) {
+                List<ExpenseEntry> expenses = allExpensesByPhase.get(phase);
+                if (expenses == null) continue;
+                for (ExpenseEntry entry : expenses) {
+                    String day = isoDay(entry.date);
+                    if (day.isEmpty()) continue;
+                    if (earliest == null || day.compareTo(earliest) < 0) earliest = day;
+                    if (latest == null || day.compareTo(latest) > 0) latest = day;
+                }
+            }
+            if (earliest != null && latest != null) {
+                pdf.line("Date Range: " + earliest + " to " + latest, 9, false);
+            }
             pdf.y += 6;
             pdf.drawHeader();
             double grand = 0;
@@ -587,25 +609,25 @@ public class CurrentExpensesActivity extends BaseBottomNavActivity {
                             String.valueOf(phase),
                             entry.activity,
                             entry.category,
-                            money(entry.laborCost),
-                            String.valueOf(entry.numWorkers),
-                            money(entry.materialCost),
-                            money(entry.equipmentCost),
-                            money(entry.miscCost),
+                            pdfCost(entry.laborCost),
+                            entry.numWorkers > 0 ? String.valueOf(entry.numWorkers) : "\u2013",
+                            pdfCost(entry.materialCost),
+                            pdfCost(entry.equipmentCost),
+                            pdfCost(entry.miscCost),
                             entry.notes,
-                            money(entry.getTotal())
+                            pdfMoney(entry.getTotal())
                     }, false);
                     phaseTotal += entry.getTotal();
                 }
                 grand += phaseTotal;
                 pdf.ensureRow();
                 pdf.drawRow(new String[] {
-                        "", "", "Phase " + phase + " total", "", "", "", "", "", "", "", money(phaseTotal)
+                        "", "", "Phase " + phase + " total", "", "", "", "", "", "", "", pdfMoney(phaseTotal)
                 }, true);
             }
             pdf.ensureRow();
             pdf.drawRow(new String[] {
-                    "", "", "Grand total", "", "", "", "", "", "", "", money(grand)
+                    "", "", "Grand total", "", "", "", "", "", "", "", pdfMoney(grand)
             }, true);
             document.finishPage(pdf.page);
 
@@ -668,6 +690,14 @@ public class CurrentExpensesActivity extends BaseBottomNavActivity {
 
     private static String money(double value) {
         return String.format(Locale.US, "%.2f", value);
+    }
+
+    private static String pdfMoney(double value) {
+        return String.format(Locale.US, "%,.2f", value);
+    }
+
+    private static String pdfCost(double value) {
+        return value == 0d ? "\u2013" : pdfMoney(value);
     }
 
     private static String csv(String value) {
@@ -746,13 +776,16 @@ public class CurrentExpensesActivity extends BaseBottomNavActivity {
                 y = PDF_MARGIN;
             }
             float top = y;
-            canvas.drawRect(PDF_MARGIN, top, PDF_WIDTH - PDF_MARGIN, top + 16, headerBg);
+            float bottom = top + 16;
+            canvas.drawRect(PDF_MARGIN, top, PDF_WIDTH - PDF_MARGIN, bottom, headerBg);
             float x = PDF_MARGIN;
             for (int i = 0; i < PDF_HEADERS.length; i++) {
-                canvas.drawText(fit(PDF_HEADERS[i], PDF_WIDTHS[i] - 4, boldPaint), x + 2, top + 12, boldPaint);
+                String shown = fit(PDF_HEADERS[i], PDF_WIDTHS[i] - 2 * PDF_PAD, boldPaint);
+                float textWidth = boldPaint.measureText(shown);
+                canvas.drawText(shown, textLeft(x, PDF_WIDTHS[i], textWidth, PDF_ALIGN[i]), bottom - 4, boldPaint);
                 x += PDF_WIDTHS[i];
             }
-            y = top + 20;
+            y = bottom + 4;
             tableOpen = true;
         }
 
@@ -761,15 +794,18 @@ public class CurrentExpensesActivity extends BaseBottomNavActivity {
             float x = PDF_MARGIN;
             for (int i = 0; i < values.length && i < PDF_WIDTHS.length; i++) {
                 String text = values[i] == null ? "" : values[i];
-                boolean moneyColumn = i == 4 || i == 6 || i == 7 || i == 8 || i == 10;
-                String shown = fit(text, PDF_WIDTHS[i] - 4, paint);
-                float left = moneyColumn
-                        ? x + PDF_WIDTHS[i] - 2 - paint.measureText(shown)
-                        : x + 2;
-                canvas.drawText(shown, left, y + 11, paint);
+                String shown = fit(text, PDF_WIDTHS[i] - 2 * PDF_PAD, paint);
+                float textWidth = paint.measureText(shown);
+                canvas.drawText(shown, textLeft(x, PDF_WIDTHS[i], textWidth, PDF_ALIGN[i]), y + 11, paint);
                 x += PDF_WIDTHS[i];
             }
             y += 14;
+        }
+
+        float textLeft(float x, float columnWidth, float textWidth, int alignment) {
+            if (alignment == PDF_RIGHT) return x + columnWidth - PDF_PAD - textWidth;
+            if (alignment == PDF_CENTER) return x + (columnWidth - textWidth) / 2f;
+            return x + PDF_PAD;
         }
 
         String fit(String text, float width, TextPaint paint) {

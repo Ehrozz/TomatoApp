@@ -35,10 +35,10 @@ public class InformationInterface extends BaseBottomNavActivity {
     private String searchQuery = "";
 
     /**
-     * Pest rows stay in the table below and are not listed. The pest scan button is hidden separately.
+     * Pest rows are listed in the guide. The pest scan button is hidden separately in DetectionTypeDialog.
      * Older diseases (leaf mold, mosaic virus, spider mites, fruit worm) stay visible.
      */
-    private static final boolean HIDE_PEST_GUIDE_ROWS = true;
+    private static final boolean HIDE_PEST_GUIDE_ROWS = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {

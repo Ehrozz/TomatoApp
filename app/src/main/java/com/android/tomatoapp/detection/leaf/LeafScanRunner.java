@@ -12,12 +12,12 @@ import org.tensorflow.lite.Interpreter;
 
 /**
  * One leaf interpreter. The photo is cropped to a square without stretching, then scaled to the model input.
- * Normalization and the temporary three-mode log are the same helpers the fruit models use.
+ * LEAF_NORM stays RAW_255. That norm is confirmed from the training script, so the three-mode sweep stays off.
  */
 public final class LeafScanRunner {
 
     private static final String TAG = "LeafScanRunner";
-    public static final boolean TEMPORARY_NORM_SWEEP = true;
+    public static final boolean TEMPORARY_NORM_SWEEP = false;
     public static final PixelNorm LEAF_NORM = PixelNorm.RAW_255;
 
     private static final String MODEL = "leaf_model.tflite";

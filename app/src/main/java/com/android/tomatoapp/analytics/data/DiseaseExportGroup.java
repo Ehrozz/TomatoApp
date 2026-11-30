@@ -99,6 +99,13 @@ public class DiseaseExportGroup {
      * scans by status (zero parts omitted), average confidence, top issue, last scan.
      */
     public String summaryLine() {
+        return summaryLine(false);
+    }
+
+    /**
+     * Same counts as {@link #summaryLine()}. {@code isoDates} prints Last scan as yyyy-MM-dd.
+     */
+    public String summaryLine(boolean isoDates) {
         if (rows.isEmpty()) return "No scans yet";
         StringBuilder parts = new StringBuilder();
         appendCount(parts, countByStatus("Healthy"), "healthy");
@@ -110,7 +117,7 @@ public class DiseaseExportGroup {
         String counts = parts.length() == 0 ? "" : " (" + parts + ")";
         String issue = topIssue();
         String issueText = "none".equals(issue) ? "none" : issue + " (" + topIssueCount() + ")";
-        String last = lastScanDisplay();
+        String last = isoDates ? lastScanIso() : lastScanDisplay();
         if (last.isEmpty()) last = "N/A";
         return String.format(Locale.US,
                 "Scans: %d%s · Avg confidence: %.0f%% · Top issue: %s · Last scan: %s",

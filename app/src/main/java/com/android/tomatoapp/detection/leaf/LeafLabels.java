@@ -19,8 +19,8 @@ public final class LeafLabels {
                 return "Bacterial Spot";
             case "Tomato___Early_blight":
                 return "Early Blight";
-            case "Tomato___Late_blight":
-                return "Late Blight";
+            case "Tomato___Leaf_Mold":
+                return "Leaf Mold";
             case "Tomato___Tomato_Yellow_Leaf_Curl_Virus":
                 return "Tomato Yellow Leaf Curl Virus";
             case "Tomato___healthy":
@@ -43,12 +43,12 @@ public final class LeafLabels {
                 return "Bacterial Spot (Xanthomonas spp.)";
             case "Tomato___Early_blight":
                 return "Early Blight (Alternaria solani)";
-            case "Tomato___Late_blight":
-                return "Late Blight (Phytophthora infestans)";
+            case "Tomato___Leaf_Mold":
+                return "Leaf Mold (Passalora fulva)";
             case "Tomato___Tomato_Yellow_Leaf_Curl_Virus":
                 return "Tomato Yellow Leaf Curl Virus (TYLCV)";
             case "Tomato___healthy":
-                return "Healthy Tomato";
+                return "Healthy Tomato Leaf";
             default:
                 return null;
         }

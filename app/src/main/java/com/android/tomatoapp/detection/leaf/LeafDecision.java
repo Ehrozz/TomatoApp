@@ -5,8 +5,8 @@ import com.android.tomatoapp.detection.DetectionThresholds;
 import java.util.Locale;
 
 /**
- * Leaf-model gate. Six classes. Accept when the top class is at least 0.80.
- * {@link DetectionThresholds#WORDING_MARGIN} only chooses the rejection sentence.
+ * Leaf-model gate. Six classes. A clear top class is shown even below 0.80, with a short warning.
+ * A close pair below 0.80 stays "Result Unclear".
  * "nottomato" and "non-tomato" both mean the photo is not a tomato leaf.
  * There is no ripeness line on a leaf result.
  */
@@ -41,26 +41,21 @@ public final class LeafDecision {
         float next = probabilities[second];
         if (isNotTomato(rawTop)) {
             return Result.rejected("NOT_TOMATO", "Not a Tomato",
-                    "This doesn't look like a tomato leaf. Please frame a single tomato leaf.",
+                    "Not a tomato leaf. Frame one leaf.",
                     topLabel, secondLabel, top, next);
         }
         float lead = top - next;
-        if (top < MIN_CONFIDENCE) {
-            boolean unsure = lead < WORDING_MARGIN;
-            String status = unsure ? "AMBIGUOUS" : "LOW_CONFIDENCE";
-            String title = unsure ? "Result Unclear" : "Not Confident Enough";
-            String reason = unsure
-                    ? String.format(Locale.US, "Unsure between %s (%.0f%%) and %s (%.0f%%)",
-                    topLabel, top * 100f, secondLabel, next * 100f)
-                    : String.format(Locale.US, "Possibly %s (%.0f%%), needs at least 80%% to confirm",
-                    topLabel, top * 100f);
-            return Result.rejected(status, title, reason, topLabel, secondLabel, top, next);
+        if (top < MIN_CONFIDENCE && lead < WORDING_MARGIN) {
+            String reason = String.format(Locale.US, "Unsure: %s (%.0f%%) or %s (%.0f%%).",
+                    topLabel, top * 100f, secondLabel, next * 100f);
+            return Result.rejected("AMBIGUOUS", "Result Unclear", reason,
+                    topLabel, secondLabel, top, next);
         }
         String lookupKey = LeafLabels.lookupKey(rawTop);
         if (lookupKey == null) {
             return Result.failed("Unrecognized leaf label: " + topLabel);
         }
-        boolean healthy = "Healthy Tomato".equals(lookupKey);
+        boolean healthy = "Healthy Tomato Leaf".equals(lookupKey);
         String type = healthy ? "HEALTHY" : "DISEASE";
         String notificationTitle = healthy
                 ? "Healthy Tomato"
@@ -68,8 +63,15 @@ public final class LeafDecision {
         String notificationMessage = healthy
                 ? "This leaf looks healthy."
                 : shortName(lookupKey) + " was detected on a leaf.";
+        String warning = "";
+        if (top < MIN_CONFIDENCE) {
+            warning = String.format(Locale.US,
+                    "%s (%.0f%%) did not reach 80%%. The model is not confident enough.",
+                    topLabel, top * 100f);
+            notificationMessage = notificationMessage + " " + warning;
+        }
         return Result.accepted(topLabel, lookupKey, type, notificationTitle, notificationMessage,
-                topLabel, secondLabel, top, next);
+                topLabel, secondLabel, top, next, warning);
     }
 
     /** True for nottomato, non-tomato, and non tomato. */
@@ -123,8 +125,13 @@ public final class LeafDecision {
 
         static Result accepted(String title, String lookupKey, String conditionType,
                                String notificationTitle, String notificationMessage,
-                               String topLabel, String secondLabel, float top, float next) {
-            return new Result(true, "ACCEPTED", "Result Confirmed", "",
+                               String topLabel, String secondLabel, float top, float next,
+                               String warning) {
+            boolean low = warning != null && !warning.isEmpty();
+            return new Result(true,
+                    low ? "LOW_CONFIDENCE" : "ACCEPTED",
+                    low ? "Not Confident Enough" : "Result Confirmed",
+                    low ? warning : "",
                     title, lookupKey, conditionType, notificationTitle, notificationMessage,
                     topLabel, secondLabel, top, next);
         }
