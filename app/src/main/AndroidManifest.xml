@@ -16,7 +16,6 @@
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
-    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission
         android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED"
         tools:ignore="ScopedStorage" />
@@ -40,55 +39,71 @@
         android:theme="@style/Theme.TomatoApp">
         <activity
             android:name=".financial.ui.Calculator"
-            android:exported="false" />
+            android:exported="false"
+            android:parentActivityName=".financial.ui.CostSelection" />
         <activity
             android:name=".analytics.ui.AnalyticsActivity"
-            android:exported="false" />
+            android:exported="false"
+            android:parentActivityName=".core.ui.MainActivity" />
         <activity
             android:name=".analytics.ui.CultivarDetailsActivity"
-            android:exported="false" />
+            android:exported="false"
+            android:parentActivityName=".analytics.ui.AnalyticsActivity" />
         <activity
             android:name=".financial.ui.CostSelection"
-            android:exported="false" />
+            android:exported="false"
+            android:parentActivityName=".core.ui.MainActivity" />
         <activity
             android:name=".financial.ui.CurrentExpensesActivity"
             android:exported="false"
-            android:label="Daily Expenses Overview" />
+            android:label="Daily Expenses Overview"
+            android:parentActivityName=".workprogram.ui.Workprogram" />
         <activity
             android:name=".analytics.ui.DetectionHistoryActivity"
-            android:exported="false" />
+            android:exported="false"
+            android:parentActivityName=".common.models.IPM" />
         <activity
             android:name=".detection.ui.DetectionResults"
-            android:exported="false" />
+            android:exported="false"
+            android:parentActivityName=".core.ui.MainActivity" />
         <activity
             android:name=".detection.ui.DiseaseView"
-            android:exported="false" />
+            android:exported="false"
+            android:parentActivityName=".common.models.InformationInterface" />
         <activity
             android:name=".workprogram.ui.WorkProgramSelection"
-            android:exported="false" />
+            android:exported="false"
+            android:parentActivityName=".core.ui.MainActivity" />
         <activity
             android:name=".common.models.InformationInterface"
-            android:exported="false" />
+            android:exported="false"
+            android:parentActivityName=".common.models.IPM" />
         <activity
             android:name=".detection.ui.CameraInterface"
-            android:exported="false" />
+            android:exported="false"
+            android:parentActivityName=".core.ui.MainActivity" />
         <activity
             android:name=".common.models.IPM"
-            android:exported="false" />
+            android:exported="false"
+            android:parentActivityName=".core.ui.MainActivity" />
         <activity
             android:name=".task.ui.DailyTask"
-            android:exported="false" />
+            android:exported="false"
+            android:parentActivityName=".workprogram.ui.Workprogram" />
         <activity
             android:name=".financial.ui.DailyExpensesActivity"
             android:exported="false"
             android:label="Daily Expenses"
-            android:windowSoftInputMode="adjustResize" />
+            android:windowSoftInputMode="adjustResize"
+            android:parentActivityName=".workprogram.ui.Workprogram" />
         <activity
             android:name=".workprogram.ui.Workprogram"
-            android:exported="false" />
+            android:exported="false"
+            android:parentActivityName=".core.ui.MainActivity" />
         <activity
             android:name=".workprogram.ui.MilestonesActivity"
-            android:exported="false" />
+            android:exported="false"
+            android:parentActivityName=".workprogram.ui.Workprogram" />
         <activity
             android:name=".auth.ui.Register"
             android:exported="false"
@@ -109,36 +124,44 @@
         <activity
             android:name=".weather.ui.ForecastActivity"
             android:exported="false"
-            android:label="Forecast" />
+            android:label="Forecast"
+            android:parentActivityName=".core.ui.MainActivity" />
         <activity
             android:name=".monitoring.ui.PlantMonitoringActivity"
             android:exported="false"
-            android:label="@string/monitor_title" />
+            android:label="@string/monitor_title"
+            android:parentActivityName=".core.ui.MainActivity" />
         <activity
             android:name=".auth.ui.ProfileActivity"
             android:exported="false"
-            android:label="Profile" />
+            android:label="Profile"
+            android:parentActivityName=".core.ui.MainActivity" />
         <activity
             android:name=".analytics.ui.SeasonComparisonActivity"
             android:exported="false"
-            android:label="Season Comparison" />
+            android:label="Season Comparison"
+            android:parentActivityName=".analytics.ui.AnalyticsActivity" />
         <activity
             android:name=".settings.ui.SettingsActivity"
             android:exported="false"
-            android:label="Settings" />
+            android:label="Settings"
+            android:parentActivityName=".core.ui.MainActivity" />
         <activity
             android:name=".settings.ui.UserManualActivity"
             android:exported="false"
-            android:label="User Manual" />
+            android:label="User Manual"
+            android:parentActivityName=".settings.ui.SettingsActivity" />
         <activity
             android:name=".weather.ui.CityManagementActivity"
             android:exported="false"
-            android:label="Manage Cities" />
+            android:label="Manage Cities"
+            android:parentActivityName=".core.ui.MainActivity" />
 
         <activity
             android:name=".notifications.NotificationListActivity"
             android:exported="false"
-            android:label="Notifications" />
+            android:label="Notifications"
+            android:parentActivityName=".core.ui.MainActivity" />
 
         <receiver
             android:name=".notifications.NotificationReceiver"

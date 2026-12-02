@@ -46,7 +46,7 @@ import com.android.tomatoapp.R;
 import com.android.tomatoapp.common.ui.dialogs.TermsDialog;
 import com.android.tomatoapp.common.utils.PhoneUtils;
 import com.android.tomatoapp.core.network.FirebaseErrorHandler;
-import com.android.tomatoapp.core.ui.MainActivity;
+import com.android.tomatoapp.core.ui.NavigationHelper;
 
 public class Login extends AppCompatActivity {
     private TextInputEditText editTextEmail;
@@ -77,15 +77,7 @@ public class Login extends AppCompatActivity {
         }
         FirebaseUser currentUser = mAuth.getCurrentUser();
         if (currentUser != null) {
-            // Check if terms are accepted before redirecting
-            if (!TermsDialog.areTermsAccepted(this, currentUser.getUid())) {
-                // Show terms dialog before allowing access
-                showTermsDialogBeforeLogin(currentUser.getUid());
-            } else {
-                Intent intent = new Intent(getApplicationContext(), MainActivity.class);
-                startActivity(intent);
-                finish();
-            }
+            gateAccessWithTerms(currentUser.getUid());
         }
     }
     
@@ -204,8 +196,11 @@ public class Login extends AppCompatActivity {
         if (progressBar != null) {
             progressBar.setVisibility(View.VISIBLE);
         }
-        Intent signInIntent = googleSignInClient.getSignInIntent();
-        startActivityForResult(signInIntent, RC_SIGN_IN);
+        // Clear the previous Google session so the account picker always appears.
+        googleSignInClient.signOut().addOnCompleteListener(this, unused -> {
+            Intent signInIntent = googleSignInClient.getSignInIntent();
+            startActivityForResult(signInIntent, RC_SIGN_IN);
+        });
     }
 
     @Override
@@ -271,21 +266,9 @@ public class Login extends AppCompatActivity {
                         FirebaseUser user = mAuth.getCurrentUser();
                         if (user != null) {
                             ensureRealtimeUser(user);
-                            // Check if terms are accepted before proceeding
-                            if (!TermsDialog.areTermsAccepted(this, user.getUid())) {
-                                showTermsDialogBeforeLogin(user.getUid());
-                            } else {
-                                if (user.getEmail() != null) {
-                                    Toast.makeText(this, getString(R.string.welcome_user, user.getEmail()), Toast.LENGTH_SHORT).show();
-                                }
-                                Intent intent = new Intent(getApplicationContext(), MainActivity.class);
-                                startActivity(intent);
-                                finish();
-                            }
+                            gateAccessWithTerms(user.getUid());
                         } else {
-                            Intent intent = new Intent(getApplicationContext(), MainActivity.class);
-                            startActivity(intent);
-                            finish();
+                            NavigationHelper.openMainClearingTask(this);
                         }
                     } else {
                         String errorMessage = FirebaseErrorHandler.getErrorMessage(this, task.getException());
@@ -303,12 +286,7 @@ public class Login extends AppCompatActivity {
                         if (task.isSuccessful()) {
                             FirebaseUser user = mAuth.getCurrentUser();
                             if (user != null) {
-                                // Check if terms are accepted before proceeding
-                                if (!TermsDialog.areTermsAccepted(Login.this, user.getUid())) {
-                                    showTermsDialogBeforeLogin(user.getUid());
-                                } else {
-                                    proceedToMainActivity();
-                                }
+                                gateAccessWithTerms(user.getUid());
                             } else {
                                 proceedToMainActivity();
                             }
@@ -374,22 +352,34 @@ public class Login extends AppCompatActivity {
 
     private void proceedToMainActivity() {
         Toast.makeText(Login.this, getString(R.string.success_login), Toast.LENGTH_SHORT).show();
-        Intent intent = new Intent(getApplicationContext(), MainActivity.class);
-        startActivity(intent);
-        finish();
+        NavigationHelper.openMainClearingTask(this);
+    }
+
+    /** Uses local prefs, then Firebase, so acceptance survives logout/login. */
+    private void gateAccessWithTerms(String userId) {
+        TermsDialog.checkTermsAccepted(this, userId, accepted -> {
+            if (isFinishing()) {
+                return;
+            }
+            runOnUiThread(() -> {
+                if (accepted) {
+                    proceedToMainActivity();
+                } else {
+                    showTermsDialogBeforeLogin(userId);
+                }
+            });
+        });
     }
     
     private void showTermsDialogBeforeLogin(String userId) {
         TermsDialog dialog = new TermsDialog(this, userId, new TermsDialog.OnTermsAcceptedListener() {
             @Override
             public void onTermsAccepted() {
-                // Terms accepted, proceed to main activity
                 proceedToMainActivity();
             }
             
             @Override
             public void onTermsDeclined() {
-                // User must accept terms - sign them out
                 mAuth.signOut();
                 Toast.makeText(Login.this, getString(R.string.terms_must_accept), Toast.LENGTH_LONG).show();
             }

@@ -40,6 +40,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import androidx.core.content.ContextCompat;
 
 /**
  * Details screen for a specific cultivar showing all work programs with table and chart views.
@@ -211,9 +212,9 @@ public class CultivarDetailsActivity extends BaseBottomNavActivity {
         
         // Alternate row colors for better readability (spreadsheet style)
         boolean isEven = workPrograms.indexOf(e) % 2 == 0;
-        int rowColor = isEven ? 
-            getResources().getColor(R.color.white, null) : 
-            0xFFF5F5F5; // Light gray for alternating rows
+        int rowColor = isEven ?
+            ContextCompat.getColor(this, R.color.surface) :
+            ContextCompat.getColor(this, R.color.surface_variant);
         row.setBackgroundColor(rowColor);
         
         // Column 1: Cultivar Name
@@ -362,12 +363,12 @@ public class CultivarDetailsActivity extends BaseBottomNavActivity {
             index++;
         }
 
-        BarDataSet incomeDataSet = new BarDataSet(incomeEntries, "Income");
+        BarDataSet incomeDataSet = new BarDataSet(incomeEntries, "Projected Income");
         incomeDataSet.setColor(getResources().getColor(R.color.sidebar_dark_green, null));
         incomeDataSet.setValueTextSize(12f);
         incomeDataSet.setValueTextColor(getResources().getColor(R.color.text_primary, null));
 
-        BarDataSet expenseDataSet = new BarDataSet(expenseEntries, "Expenses");
+        BarDataSet expenseDataSet = new BarDataSet(expenseEntries, "Projected Expenses");
         expenseDataSet.setColor(getResources().getColor(R.color.chart_orange, null));
         expenseDataSet.setValueTextSize(12f);
         expenseDataSet.setValueTextColor(getResources().getColor(R.color.text_primary, null));
@@ -402,7 +403,7 @@ public class CultivarDetailsActivity extends BaseBottomNavActivity {
             index++;
         }
 
-        LineDataSet profitDataSet = new LineDataSet(profitEntries, "Profit");
+        LineDataSet profitDataSet = new LineDataSet(profitEntries, "Projected Net Income");
         int profitColor = getResources().getColor(R.color.tomato_red, null);
         profitDataSet.setColor(profitColor);
         profitDataSet.setValueTextSize(12f);
@@ -425,12 +426,6 @@ public class CultivarDetailsActivity extends BaseBottomNavActivity {
         lineChart.getAxisRight().setEnabled(false);
         lineChart.getDescription().setEnabled(false);
         lineChart.invalidate();
-    }
-
-    @Override
-    public boolean onSupportNavigateUp() {
-        finish();
-        return true;
     }
 
     // --- Adapter for work programs table ---

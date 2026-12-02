@@ -78,7 +78,7 @@ public class FruitFusionEngineTest {
         assertEquals("LOW", result.severity);
         assertEquals("Usable now, use soon.", result.usability);
         assertEquals("Healthy fruit. Usable now, use soon.", result.notificationMessage);
-        assertEquals("Contagious: No · Severity: Low",
+        assertEquals("",
                 ScanResultReader.findingTypeLine(result.title, result.description));
     }
 

@@ -194,10 +194,10 @@ public class SeasonComparisonActivity extends BaseBottomNavActivity {
             void bindComparison(AnalyticsManager.SeasonComparison comp) {
                 if (title != null) title.setText("📊 Season Comparison");
                 if (metric1 != null) {
-                    metric1.setText(String.format(Locale.getDefault(), 
-                        "Adjusted Profit Difference: ₱%,.2f (%.1f%%)", 
-                        comp.getAdjustedProfitDifference(), 
-                        comp.getAdjustedProfitDifferencePercent()));
+                    metric1.setText(String.format(Locale.getDefault(),
+                        "Projected Net Income Difference: ₱%,.2f (%.1f%%)",
+                        comp.getProfitDifference(),
+                        comp.getProfitDifferencePercent()));
                 }
                 if (metric2 != null) {
                     metric2.setText(String.format(Locale.getDefault(), 
@@ -224,8 +224,9 @@ public class SeasonComparisonActivity extends BaseBottomNavActivity {
                         "Programs: %d | Area: %.2f ha", summary.programCount, summary.totalArea));
                 }
                 if (metric2 != null) {
-                    metric2.setText(String.format(Locale.getDefault(), 
-                        "Adjusted Profit: ₱%,.2f (₱%,.2f/ha)", summary.getAdjustedProfit(), summary.getProfitPerArea()));
+                    metric2.setText(String.format(Locale.getDefault(),
+                        "Projected Net Income: ₱%,.2f (₱%,.2f/ha)",
+                        summary.getProfit(), summary.getProfitPerArea()));
                 }
                 if (metric3 != null) {
                     if (summary.getAverageYield() > 0) {

@@ -7,8 +7,6 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.text.TextUtils;
 
-import androidx.core.app.TaskStackBuilder;
-
 import com.android.tomatoapp.common.managers.AppNotificationManager;
 import com.android.tomatoapp.core.ui.MainActivity;
 import com.android.tomatoapp.settings.data.SettingsPreferences;
@@ -122,13 +120,11 @@ public class NotificationReceiver extends BroadcastReceiver {
             targetIntent = new Intent(context, MainActivity.class);
         }
 
-        targetIntent.setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         if (extras != null) {
             targetIntent.putExtras(extras);
         }
 
-        return TaskStackBuilder.create(context)
-                .addNextIntentWithParentStack(targetIntent)
+        return com.android.tomatoapp.core.ui.NavigationHelper.stackWithMain(context, targetIntent)
                 .getPendingIntent(
                         (int) System.currentTimeMillis(),
                         PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE

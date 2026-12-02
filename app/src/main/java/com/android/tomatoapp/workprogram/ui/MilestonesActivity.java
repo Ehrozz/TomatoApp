@@ -29,6 +29,7 @@ import java.time.LocalDate;
 import java.util.Calendar;
 import java.util.HashMap;
 import java.util.Map;
+import androidx.core.content.ContextCompat;
 
 public class MilestonesActivity extends AppCompatActivity {
     private String programId;
@@ -114,7 +115,7 @@ public class MilestonesActivity extends AppCompatActivity {
     private void editPlantCount() {
         EditText input = new EditText(this);
         input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-        input.setTextColor(android.graphics.Color.BLACK);
+        input.setTextColor(ContextCompat.getColor(this, R.color.text));
         if (plantCount != null && !plantCount.isEmpty()) {
             input.setText(plantCount);
             input.setSelection(plantCount.length());

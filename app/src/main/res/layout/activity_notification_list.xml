@@ -60,7 +60,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_alignParentBottom="true"
-        android:background="@color/white"
+        android:background="@color/surface"
         app:menu="@menu/menu_bottom_nav"
         app:itemIconTint="@color/nav_selected"
         app:itemTextColor="@color/nav_selected"

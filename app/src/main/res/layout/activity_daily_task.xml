@@ -115,7 +115,7 @@
                 android:layout_marginBottom="24dp"
                 app:cardCornerRadius="24dp"
                 app:cardElevation="2dp"
-                app:cardBackgroundColor="@color/white"
+                app:cardBackgroundColor="@color/surface"
                 app:strokeWidth="0dp">
                 
                 <LinearLayout
@@ -129,7 +129,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginBottom="12dp"
-                        android:background="#FDECEC"
+                        android:background="@color/red_light"
                         android:padding="12dp"
                         android:textColor="@color/red_dark"
                         android:textSize="14sp"
@@ -140,9 +140,9 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginBottom="12dp"
-                        android:background="#FFF3CD"
+                        android:background="@color/orange_light"
                         android:padding="12dp"
-                        android:textColor="@android:color/black"
+                        android:textColor="@color/text"
                         android:textSize="14sp"
                         android:visibility="gone" />
 
@@ -172,7 +172,7 @@
                     android:textStyle="bold"
                     android:textSize="14sp"
                     app:cornerRadius="16dp"
-                    android:backgroundTint="#F5F5F5"
+                    android:backgroundTint="@color/surface_variant"
                     app:elevation="0dp"
                     app:icon="@android:drawable/ic_menu_close_clear_cancel"
                     app:iconGravity="textStart"
@@ -232,7 +232,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_alignParentBottom="true"
-        android:background="@color/white"
+        android:background="@color/surface"
         app:menu="@menu/menu_bottom_nav"
         app:itemIconTint="@color/nav_selected"
         app:itemTextColor="@color/nav_selected"

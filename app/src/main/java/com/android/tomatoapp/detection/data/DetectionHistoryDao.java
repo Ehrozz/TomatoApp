@@ -16,8 +16,8 @@ public interface DetectionHistoryDao {
     @Query("SELECT * FROM detection_history WHERE userId = :userId ORDER BY timestamp DESC")
     List<DetectionHistoryEntity> getAllByUser(String userId);
 
-    @Query("SELECT * FROM detection_history WHERE programId = :programId")
-    List<DetectionHistoryEntity> getByProgramId(String programId);
+    @Query("SELECT * FROM detection_history WHERE userId = :userId AND programId = :programId")
+    List<DetectionHistoryEntity> getByProgramId(String userId, String programId);
 
     @Delete
     void delete(DetectionHistoryEntity detection);

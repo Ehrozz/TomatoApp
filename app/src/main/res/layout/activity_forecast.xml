@@ -76,7 +76,7 @@
                 android:layout_marginBottom="24dp"
                 app:cardCornerRadius="28dp"
                 app:cardElevation="8dp"
-                app:cardBackgroundColor="@color/white"
+                app:cardBackgroundColor="@color/surface"
                 app:strokeWidth="0dp">
 
                 <LinearLayout
@@ -217,7 +217,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="Farmer's Insight"
-                            android:textColor="@color/sidebar_dark_green"
+                            android:textColor="@color/green_text"
                             android:textStyle="bold"
                             android:textSize="14sp" />
                         <TextView

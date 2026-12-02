@@ -36,12 +36,14 @@ import com.android.tomatoapp.R;
 import com.android.tomatoapp.auth.data.User;
 import com.android.tomatoapp.common.models.UserLocation;
 import com.android.tomatoapp.common.models.UserLocationEntity;
+import com.android.tomatoapp.common.ui.dialogs.TermsDialog;
 import com.android.tomatoapp.common.utils.PhilippineLocations;
 import com.android.tomatoapp.common.utils.QuezonBarangays;
 import com.android.tomatoapp.core.network.FirebaseErrorHandler;
 import com.android.tomatoapp.core.network.LocalDataManager;
-import com.android.tomatoapp.core.ui.MainActivity;
+import com.android.tomatoapp.core.ui.NavigationHelper;
 import android.content.SharedPreferences;
+import androidx.core.content.ContextCompat;
 
 public class Register extends AppCompatActivity {
 
@@ -71,9 +73,10 @@ public class Register extends AppCompatActivity {
             mAuth = FirebaseAuth.getInstance();
         }
         FirebaseUser currentUser = mAuth.getCurrentUser();
-        if (currentUser != null) {
-            startActivity(new Intent(getApplicationContext(), MainActivity.class));
-            finish();
+        // Only auto-enter when terms were already accepted (e.g. returning user).
+        // Fresh registration shows terms via showTermsThenEnterApp before navigating.
+        if (currentUser != null && TermsDialog.areTermsAccepted(this, currentUser.getUid())) {
+            NavigationHelper.openMainClearingTask(this);
         }
     }
 
@@ -92,7 +95,9 @@ public class Register extends AppCompatActivity {
         databaseRef = FirebaseDatabase.getInstance().getReference("users");
 
         textView.setOnClickListener(v -> {
-            startActivity(new Intent(getApplicationContext(), Login.class));
+            Intent intent = new Intent(this, Login.class);
+            intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            startActivity(intent);
             finish();
         });
 
@@ -240,13 +245,7 @@ public class Register extends AppCompatActivity {
                                             .putString("name", address)
                                             .apply();
 
-                                    Runnable proceedToMain = () -> {
-                                        progressBar.setVisibility(View.GONE);
-                                        setButtonsEnabled(true);
-                                        Toast.makeText(Register.this, getString(R.string.success_account_created), Toast.LENGTH_SHORT).show();
-                                        startActivity(new Intent(getApplicationContext(), MainActivity.class));
-                                        finish();
-                                    };
+                                    Runnable proceedToMain = () -> showTermsThenEnterApp(user);
 
                                     if (locId != null) {
                                         UserLocation userLocation = new UserLocation(
@@ -291,9 +290,8 @@ public class Register extends AppCompatActivity {
                                         errorMsg += " (" + e.getMessage() + ")";
                                     }
                                     Toast.makeText(Register.this, errorMsg, Toast.LENGTH_LONG).show();
-                                    // Even if Realtime Database write had an issue, account is created in Auth; go to MainActivity
-                                    startActivity(new Intent(getApplicationContext(), MainActivity.class));
-                                    finish();
+                                    // Account exists in Auth even if profile write failed — still require terms.
+                                    showTermsThenEnterApp(user);
                                 });
                     } catch (Exception e) {
                         progressBar.setVisibility(View.GONE);
@@ -305,6 +303,27 @@ public class Register extends AppCompatActivity {
             });
     }
     
+    /** First-time terms gate after registration; acceptance is stored per user. */
+    private void showTermsThenEnterApp(FirebaseUser user) {
+        progressBar.setVisibility(View.GONE);
+        setButtonsEnabled(true);
+        Toast.makeText(Register.this, getString(R.string.success_account_created), Toast.LENGTH_SHORT).show();
+
+        TermsDialog dialog = new TermsDialog(this, user.getUid(), new TermsDialog.OnTermsAcceptedListener() {
+            @Override
+            public void onTermsAccepted() {
+                NavigationHelper.openMainClearingTask(Register.this);
+            }
+
+            @Override
+            public void onTermsDeclined() {
+                mAuth.signOut();
+                Toast.makeText(Register.this, getString(R.string.terms_must_accept), Toast.LENGTH_LONG).show();
+            }
+        });
+        dialog.show();
+    }
+
     private void checkEmailAvailability(String email, AvailabilityCallback callback) {
         if (TextUtils.isEmpty(email)) {
             callback.onResult(false);
@@ -515,8 +534,8 @@ public class Register extends AppCompatActivity {
             public View getView(int position, View convertView, android.view.ViewGroup parent) {
                 View view = super.getView(position, convertView, parent);
                 TextView textView = view.findViewById(android.R.id.text1);
-                if (textView != null) textView.setTextColor(android.graphics.Color.BLACK);
-                view.setBackgroundColor(android.graphics.Color.WHITE);
+                if (textView != null) textView.setTextColor(ContextCompat.getColor(getContext(), R.color.text));
+                view.setBackgroundColor(ContextCompat.getColor(getContext(), R.color.surface));
                 return view;
             }
 
@@ -524,8 +543,8 @@ public class Register extends AppCompatActivity {
             public View getDropDownView(int position, View convertView, android.view.ViewGroup parent) {
                 View view = super.getDropDownView(position, convertView, parent);
                 TextView textView = view.findViewById(android.R.id.text1);
-                if (textView != null) textView.setTextColor(android.graphics.Color.BLACK);
-                view.setBackgroundColor(android.graphics.Color.WHITE);
+                if (textView != null) textView.setTextColor(ContextCompat.getColor(getContext(), R.color.text));
+                view.setBackgroundColor(ContextCompat.getColor(getContext(), R.color.surface));
                 return view;
             }
         };

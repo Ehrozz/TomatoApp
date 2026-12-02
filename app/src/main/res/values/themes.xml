@@ -8,6 +8,12 @@
         <item name="colorOnSecondary">@color/white</item>
         <item name="colorSurface">@color/surface</item>
         <item name="colorOnSurface">@color/text_primary</item>
+        <item name="colorSecondaryContainer">@color/red_light</item>
+        <item name="colorOnSecondaryContainer">@color/text_primary</item>
+        <item name="colorOnSurfaceVariant">@color/text_secondary</item>
+        <item name="android:colorBackground">@color/bg_light_gray</item>
+        <item name="colorOnBackground">@color/text_primary</item>
+        <item name="colorOutline">@color/border</item>
         <item name="colorError">@color/error</item>
         <item name="android:windowBackground">@color/bg_light_gray</item>
     </style>
@@ -15,7 +21,7 @@
     <style name="Widget.TomatoApp.CardView" parent="Widget.Material3.CardView.Elevated">
         <item name="cardCornerRadius">28dp</item>
         <item name="cardElevation">4dp</item>
-        <item name="cardBackgroundColor">@color/white</item>
+        <item name="cardBackgroundColor">@color/surface</item>
     </style>
 
     <style name="Theme.TomatoApp" parent="Base.Theme.TomatoApp" />
@@ -41,7 +47,7 @@
     </style>
 
     <style name="TextAppearance.TomatoApp.SettingsInputLabel" parent="TextAppearance.Material3.LabelMedium">
-        <item name="android:textColor">@color/black</item>
+        <item name="android:textColor">@color/text</item>
         <item name="android:textSize">12sp</item>
         <item name="android:textStyle">bold</item>
     </style>
@@ -54,18 +60,18 @@
 
     <!-- Calendar Styles -->
     <style name="CalendarHeaderStyle" parent="TextAppearance.AppCompat.Medium">
-        <item name="android:textColor">#000000</item>
+        <item name="android:textColor">@color/text</item>
         <item name="android:textStyle">bold</item>
         <item name="android:textSize">16sp</item>
     </style>
 
     <style name="CalendarDateStyle" parent="TextAppearance.AppCompat.Small">
-        <item name="android:textColor">#000000</item>
+        <item name="android:textColor">@color/text</item>
         <item name="android:textSize">14sp</item>
     </style>
 
     <style name="CalendarWeekDayStyle" parent="TextAppearance.AppCompat.Small">
-        <item name="android:textColor">#000000</item>
+        <item name="android:textColor">@color/text</item>
         <item name="android:textStyle">bold</item>
         <item name="android:textSize">12sp</item>
     </style>

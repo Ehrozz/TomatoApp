@@ -72,7 +72,7 @@
                 android:layout_marginBottom="16dp"
                 app:cardCornerRadius="16dp"
                 app:cardElevation="4dp"
-                app:cardBackgroundColor="@color/white">
+                app:cardBackgroundColor="@color/surface">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -86,50 +86,21 @@
                         android:text="General Settings"
                         android:textSize="18sp"
                         android:textStyle="bold"
-                        android:textColor="@android:color/black"
+                        android:textColor="@color/text"
                         android:layout_marginBottom="16dp" />
-
-                    <!-- Language -->
-                    <com.google.android.material.textfield.TextInputLayout
-                        android:id="@+id/layoutLanguage"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginBottom="16dp"
-                        android:hint="Language"
-                        app:hintEnabled="true"
-                        app:hintTextColor="@color/black"
-                        app:hintTextAppearance="@style/TextAppearance.TomatoApp.SettingsInputLabel"
-                        app:boxStrokeWidth="2dp"
-                        app:boxStrokeColor="@color/black"
-                        app:boxBackgroundColor="@android:color/white"
-                        style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox">
-
-                        <com.google.android.material.textfield.TextInputEditText
-                            android:id="@+id/editTextLanguage"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:inputType="none"
-                            android:focusable="false"
-                            android:clickable="true"
-                            android:textColor="@android:color/black"
-                            android:textColorHint="@android:color/black"
-                            android:alpha="1"
-                            android:maxLines="1" />
-                    </com.google.android.material.textfield.TextInputLayout>
 
                     <!-- Theme -->
                     <com.google.android.material.textfield.TextInputLayout
                         android:id="@+id/layoutTheme"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginBottom="16dp"
                         android:hint="Theme"
                         app:hintEnabled="true"
-                        app:hintTextColor="@color/black"
+                        app:hintTextColor="@color/text"
                         app:hintTextAppearance="@style/TextAppearance.TomatoApp.SettingsInputLabel"
                         app:boxStrokeWidth="2dp"
-                        app:boxStrokeColor="@color/black"
-                        app:boxBackgroundColor="@android:color/white"
+                        app:boxStrokeColor="@color/text"
+                        app:boxBackgroundColor="@color/surface"
                         style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox">
 
                         <com.google.android.material.textfield.TextInputEditText
@@ -139,35 +110,8 @@
                             android:inputType="none"
                             android:focusable="false"
                             android:clickable="true"
-                            android:textColor="@android:color/black"
-                            android:textColorHint="@android:color/black"
-                            android:alpha="1"
-                            android:maxLines="1" />
-                    </com.google.android.material.textfield.TextInputLayout>
-
-                    <!-- Default Cultivar -->
-                    <com.google.android.material.textfield.TextInputLayout
-                        android:id="@+id/layoutDefaultCultivar"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:hint="Default Cultivar"
-                        app:hintEnabled="true"
-                        app:hintTextColor="@color/black"
-                        app:hintTextAppearance="@style/TextAppearance.TomatoApp.SettingsInputLabel"
-                        app:boxStrokeWidth="2dp"
-                        app:boxStrokeColor="@color/black"
-                        app:boxBackgroundColor="@android:color/white"
-                        style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox">
-
-                        <com.google.android.material.textfield.TextInputEditText
-                            android:id="@+id/editTextDefaultCultivar"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:inputType="none"
-                            android:focusable="false"
-                            android:clickable="true"
-                            android:textColor="@android:color/black"
-                            android:textColorHint="@android:color/black"
+                            android:textColor="@color/text"
+                            android:textColorHint="@color/text_secondary"
                             android:alpha="1"
                             android:maxLines="1" />
                     </com.google.android.material.textfield.TextInputLayout>
@@ -181,7 +125,7 @@
                 android:layout_marginBottom="16dp"
                 app:cardCornerRadius="16dp"
                 app:cardElevation="4dp"
-                app:cardBackgroundColor="@color/white">
+                app:cardBackgroundColor="@color/surface">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -195,7 +139,7 @@
                         android:text="Display Settings"
                         android:textSize="18sp"
                         android:textStyle="bold"
-                        android:textColor="@android:color/black"
+                        android:textColor="@color/text"
                         android:layout_marginBottom="16dp" />
 
                     <!-- Weather Unit -->
@@ -206,11 +150,11 @@
                         android:layout_marginBottom="16dp"
                         android:hint="Weather Unit"
                         app:hintEnabled="true"
-                        app:hintTextColor="@color/black"
+                        app:hintTextColor="@color/text"
                         app:hintTextAppearance="@style/TextAppearance.TomatoApp.SettingsInputLabel"
                         app:boxStrokeWidth="2dp"
-                        app:boxStrokeColor="@color/black"
-                        app:boxBackgroundColor="@android:color/white"
+                        app:boxStrokeColor="@color/text"
+                        app:boxBackgroundColor="@color/surface"
                         style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox">
 
                         <com.google.android.material.textfield.TextInputEditText
@@ -220,36 +164,8 @@
                             android:inputType="none"
                             android:focusable="false"
                             android:clickable="true"
-                            android:textColor="@android:color/black"
-                            android:textColorHint="@android:color/black"
-                            android:alpha="1"
-                            android:maxLines="1" />
-                    </com.google.android.material.textfield.TextInputLayout>
-
-                    <!-- Measurement Unit -->
-                    <com.google.android.material.textfield.TextInputLayout
-                        android:id="@+id/layoutMeasurementUnit"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginBottom="16dp"
-                        android:hint="Measurement Unit"
-                        app:hintEnabled="true"
-                        app:hintTextColor="@color/black"
-                        app:hintTextAppearance="@style/TextAppearance.TomatoApp.SettingsInputLabel"
-                        app:boxStrokeWidth="2dp"
-                        app:boxStrokeColor="@color/black"
-                        app:boxBackgroundColor="@android:color/white"
-                        style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox">
-
-                        <com.google.android.material.textfield.TextInputEditText
-                            android:id="@+id/editTextMeasurementUnit"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:inputType="none"
-                            android:focusable="false"
-                            android:clickable="true"
-                            android:textColor="@android:color/black"
-                            android:textColorHint="@android:color/black"
+                            android:textColor="@color/text"
+                            android:textColorHint="@color/text_secondary"
                             android:alpha="1"
                             android:maxLines="1" />
                     </com.google.android.material.textfield.TextInputLayout>
@@ -261,11 +177,11 @@
                         android:layout_height="wrap_content"
                         android:hint="Date Format"
                         app:hintEnabled="true"
-                        app:hintTextColor="@color/black"
+                        app:hintTextColor="@color/text"
                         app:hintTextAppearance="@style/TextAppearance.TomatoApp.SettingsInputLabel"
                         app:boxStrokeWidth="2dp"
-                        app:boxStrokeColor="@color/black"
-                        app:boxBackgroundColor="@android:color/white"
+                        app:boxStrokeColor="@color/text"
+                        app:boxBackgroundColor="@color/surface"
                         style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox">
 
                         <com.google.android.material.textfield.TextInputEditText
@@ -275,8 +191,8 @@
                             android:inputType="none"
                             android:focusable="false"
                             android:clickable="true"
-                            android:textColor="@android:color/black"
-                            android:textColorHint="@android:color/black"
+                            android:textColor="@color/text"
+                            android:textColorHint="@color/text_secondary"
                             android:alpha="1"
                             android:maxLines="1" />
                     </com.google.android.material.textfield.TextInputLayout>
@@ -290,7 +206,7 @@
                 android:layout_marginBottom="16dp"
                 app:cardCornerRadius="16dp"
                 app:cardElevation="4dp"
-                app:cardBackgroundColor="@color/white">
+                app:cardBackgroundColor="@color/surface">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -304,7 +220,7 @@
                         android:text="@string/profile_notifications_title"
                         android:textSize="18sp"
                         android:textStyle="bold"
-                        android:textColor="@android:color/black"
+                        android:textColor="@color/text"
                         android:layout_marginBottom="12dp" />
 
                     <com.google.android.material.materialswitch.MaterialSwitch
@@ -313,7 +229,7 @@
                         android:layout_height="wrap_content"
                         android:text="@string/notification_switch_tasks"
                         android:textSize="14sp"
-                        android:textColor="@android:color/black"
+                        android:textColor="@color/text"
                         android:layout_marginBottom="12dp" />
 
                     <com.google.android.material.materialswitch.MaterialSwitch
@@ -322,7 +238,7 @@
                         android:layout_height="wrap_content"
                         android:text="@string/notification_switch_monitoring"
                         android:textSize="14sp"
-                        android:textColor="@android:color/black"
+                        android:textColor="@color/text"
                         android:layout_marginBottom="12dp" />
 
                     <com.google.android.material.materialswitch.MaterialSwitch
@@ -331,7 +247,7 @@
                         android:layout_height="wrap_content"
                         android:text="@string/notification_switch_general"
                         android:textSize="14sp"
-                        android:textColor="@android:color/black" />
+                        android:textColor="@color/text" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
@@ -342,7 +258,7 @@
                 android:layout_marginBottom="32dp"
                 app:cardCornerRadius="16dp"
                 app:cardElevation="4dp"
-                app:cardBackgroundColor="@color/white">
+                app:cardBackgroundColor="@color/surface">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -356,7 +272,7 @@
                         android:text="Advanced Settings"
                         android:textSize="18sp"
                         android:textStyle="bold"
-                        android:textColor="@android:color/black"
+                        android:textColor="@color/text"
                         android:layout_marginBottom="16dp" />
 
                     <!-- Notification Sound -->
@@ -367,11 +283,11 @@
                         android:layout_marginBottom="16dp"
                         android:hint="Notification Sound"
                         app:hintEnabled="true"
-                        app:hintTextColor="@color/black"
+                        app:hintTextColor="@color/text"
                         app:hintTextAppearance="@style/TextAppearance.TomatoApp.SettingsInputLabel"
                         app:boxStrokeWidth="2dp"
-                        app:boxStrokeColor="@color/black"
-                        app:boxBackgroundColor="@android:color/white"
+                        app:boxStrokeColor="@color/text"
+                        app:boxBackgroundColor="@color/surface"
                         style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox">
 
                         <com.google.android.material.textfield.TextInputEditText
@@ -381,8 +297,8 @@
                             android:inputType="none"
                             android:focusable="false"
                             android:clickable="true"
-                            android:textColor="@android:color/black"
-                            android:textColorHint="@android:color/black"
+                            android:textColor="@color/text"
+                            android:textColorHint="@color/text_secondary"
                             android:alpha="1"
                             android:maxLines="1" />
                     </com.google.android.material.textfield.TextInputLayout>
@@ -395,11 +311,11 @@
                         android:layout_marginBottom="16dp"
                         android:hint="Notification Time"
                         app:hintEnabled="true"
-                        app:hintTextColor="@color/black"
+                        app:hintTextColor="@color/text"
                         app:hintTextAppearance="@style/TextAppearance.TomatoApp.SettingsInputLabel"
                         app:boxStrokeWidth="2dp"
-                        app:boxStrokeColor="@color/black"
-                        app:boxBackgroundColor="@android:color/white"
+                        app:boxStrokeColor="@color/text"
+                        app:boxBackgroundColor="@color/surface"
                         style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox">
 
                         <com.google.android.material.textfield.TextInputEditText
@@ -409,8 +325,8 @@
                             android:inputType="none"
                             android:focusable="false"
                             android:clickable="true"
-                            android:textColor="@android:color/black"
-                            android:textColorHint="@android:color/black"
+                            android:textColor="@color/text"
+                            android:textColorHint="@color/text_secondary"
                             android:alpha="1"
                             android:maxLines="1" />
                     </com.google.android.material.textfield.TextInputLayout>
@@ -422,7 +338,7 @@
                         android:layout_height="wrap_content"
                         android:text="Enable Quiet Hours"
                         android:textSize="14sp"
-                        android:textColor="@android:color/black"
+                        android:textColor="@color/text"
                         android:layout_marginBottom="16dp" />
 
                     <!-- Quiet Hours Start Time -->
@@ -434,11 +350,11 @@
                         android:hint="Quiet Hours Start"
                         android:visibility="gone"
                         app:hintEnabled="true"
-                        app:hintTextColor="@color/black"
+                        app:hintTextColor="@color/text"
                         app:hintTextAppearance="@style/TextAppearance.TomatoApp.SettingsInputLabel"
                         app:boxStrokeWidth="2dp"
-                        app:boxStrokeColor="@color/black"
-                        app:boxBackgroundColor="@android:color/white"
+                        app:boxStrokeColor="@color/text"
+                        app:boxBackgroundColor="@color/surface"
                         style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox">
 
                         <com.google.android.material.textfield.TextInputEditText
@@ -448,8 +364,8 @@
                             android:inputType="none"
                             android:focusable="false"
                             android:clickable="true"
-                            android:textColor="@android:color/black"
-                            android:textColorHint="@android:color/black"
+                            android:textColor="@color/text"
+                            android:textColorHint="@color/text_secondary"
                             android:alpha="1"
                             android:maxLines="1" />
                     </com.google.android.material.textfield.TextInputLayout>
@@ -462,11 +378,11 @@
                         android:hint="Quiet Hours End"
                         android:visibility="gone"
                         app:hintEnabled="true"
-                        app:hintTextColor="@color/black"
+                        app:hintTextColor="@color/text"
                         app:hintTextAppearance="@style/TextAppearance.TomatoApp.SettingsInputLabel"
                         app:boxStrokeWidth="2dp"
-                        app:boxStrokeColor="@color/black"
-                        app:boxBackgroundColor="@android:color/white"
+                        app:boxStrokeColor="@color/text"
+                        app:boxBackgroundColor="@color/surface"
                         style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox">
 
                         <com.google.android.material.textfield.TextInputEditText
@@ -476,8 +392,8 @@
                             android:inputType="none"
                             android:focusable="false"
                             android:clickable="true"
-                            android:textColor="@android:color/black"
-                            android:textColorHint="@android:color/black"
+                            android:textColor="@color/text"
+                            android:textColorHint="@color/text_secondary"
                             android:alpha="1"
                             android:maxLines="1" />
                     </com.google.android.material.textfield.TextInputLayout>
@@ -489,44 +405,20 @@
                         android:layout_height="wrap_content"
                         android:text="Show Tutorial"
                         android:textAllCaps="false"
-                        android:textColor="@android:color/black"
+                        android:textColor="@color/text"
                         android:icon="@android:drawable/ic_menu_help"
                         android:layout_marginTop="8dp"
                         style="@style/Widget.MaterialComponents.Button.OutlinedButton" />
 
-                    <!-- Export Data Button -->
+                    <!-- Terms and Conditions Button -->
                     <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnExportData"
+                        android:id="@+id/btnTermsAndConditions"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Export Data"
+                        android:text="@string/settings_terms_of_service"
                         android:textAllCaps="false"
-                        android:textColor="@android:color/black"
-                        android:icon="@android:drawable/ic_menu_share"
-                        android:layout_marginTop="8dp"
-                        style="@style/Widget.MaterialComponents.Button.OutlinedButton" />
-
-                    <!-- Import Data Button -->
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnImportData"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="Import Data"
-                        android:textAllCaps="false"
-                        android:textColor="@android:color/black"
-                        android:icon="@android:drawable/ic_menu_upload"
-                        android:layout_marginTop="8dp"
-                        style="@style/Widget.MaterialComponents.Button.OutlinedButton" />
-
-                    <!-- Clear Local Data Button -->
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnClearLocalData"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="Clear Local Data"
-                        android:textAllCaps="false"
-                        android:textColor="@android:color/black"
-                        android:icon="@android:drawable/ic_menu_delete"
+                        android:textColor="@color/text"
+                        android:icon="@android:drawable/ic_menu_info_details"
                         android:layout_marginTop="8dp"
                         style="@style/Widget.MaterialComponents.Button.OutlinedButton" />
 
@@ -544,7 +436,7 @@
                         android:layout_marginBottom="16dp"
                         app:cornerRadius="16dp"
                         app:backgroundTint="@color/tomato_red"
-                        android:textColor="@android:color/black" />
+                        android:textColor="@color/text" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
@@ -556,7 +448,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_alignParentBottom="true"
-        android:background="@color/white"
+        android:background="@color/surface"
         app:menu="@menu/menu_bottom_nav"
         app:itemIconTint="@color/nav_selected"
         app:itemTextColor="@color/nav_selected"

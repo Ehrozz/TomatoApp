@@ -1,0 +1,3 @@
+Premain-Class: dev.tomatoapp.buildfix.AaptFileLockAgent
+Can-Retransform-Classes: true
+

@@ -39,7 +39,6 @@ import java.util.Locale;
 import android.util.Log;
 
 import com.android.tomatoapp.R;
-import com.android.tomatoapp.auth.ui.Login;
 import com.android.tomatoapp.common.utils.CultivarImageHelper;
 import com.android.tomatoapp.common.utils.PhaseHelper;
 import com.android.tomatoapp.common.utils.AppClock;
@@ -96,12 +95,13 @@ public class WorkProgramSelection extends BaseBottomNavActivity {
         FirebaseUser currentUser = FirebaseAuth.getInstance().getCurrentUser();
         if (currentUser == null) {
             Toast.makeText(this, "Please log in to continue", Toast.LENGTH_SHORT).show();
-            startActivity(new Intent(this, Login.class));
-            finish();
+            com.android.tomatoapp.core.ui.NavigationHelper.openLoginClearingTask(this);
             return;
         }
         
         userId = currentUser.getUid();
+        com.android.tomatoapp.common.ui.tutorial.ModuleSpotlightTutorial.maybeStart(
+                this, com.android.tomatoapp.common.managers.TutorialManager.Module.WORK_PROGRAMS);
         dbRef = FirebaseDatabase.getInstance().getReference("users").child(userId).child("workPrograms");
         dbRef.keepSynced(true);
 
@@ -188,8 +188,8 @@ public class WorkProgramSelection extends BaseBottomNavActivity {
             public View getView(int position, View convertView, android.view.ViewGroup parent) {
                 View view = super.getView(position, convertView, parent);
                 android.widget.TextView textView = view.findViewById(android.R.id.text1);
-                if (textView != null) textView.setTextColor(android.graphics.Color.BLACK);
-                view.setBackgroundColor(android.graphics.Color.WHITE);
+                if (textView != null) textView.setTextColor(ContextCompat.getColor(getContext(), R.color.text));
+                view.setBackgroundColor(ContextCompat.getColor(getContext(), R.color.surface));
                 return view;
             }
 
@@ -197,8 +197,8 @@ public class WorkProgramSelection extends BaseBottomNavActivity {
             public View getDropDownView(int position, View convertView, android.view.ViewGroup parent) {
                 View view = super.getDropDownView(position, convertView, parent);
                 android.widget.TextView textView = view.findViewById(android.R.id.text1);
-                if (textView != null) textView.setTextColor(android.graphics.Color.BLACK);
-                view.setBackgroundColor(android.graphics.Color.WHITE);
+                if (textView != null) textView.setTextColor(ContextCompat.getColor(getContext(), R.color.text));
+                view.setBackgroundColor(ContextCompat.getColor(getContext(), R.color.surface));
                 return view;
             }
         };

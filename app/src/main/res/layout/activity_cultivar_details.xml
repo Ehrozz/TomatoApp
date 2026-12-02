@@ -83,7 +83,7 @@
                 android:layout_marginEnd="12dp"
                 app:cardCornerRadius="20dp"
                 app:cardElevation="2dp"
-                app:cardBackgroundColor="@color/white">
+                app:cardBackgroundColor="@color/surface">
                 
                 <Spinner
                     android:id="@+id/viewModeSpinner"
@@ -128,7 +128,7 @@
         android:layout_margin="16dp"
         app:cardCornerRadius="16dp"
         app:cardElevation="4dp"
-        app:cardBackgroundColor="@color/white"
+        app:cardBackgroundColor="@color/surface"
         android:visibility="gone">
 
         <LinearLayout
@@ -175,7 +175,7 @@
         android:layout_marginBottom="8dp"
         app:cardCornerRadius="12dp"
         app:cardElevation="4dp"
-        app:cardBackgroundColor="@color/white">
+        app:cardBackgroundColor="@color/surface">
 
         <HorizontalScrollView
             android:layout_width="match_parent"
@@ -310,7 +310,7 @@
                         <TextView
                             android:layout_width="120dp"
                             android:layout_height="match_parent"
-                            android:text="INCOME"
+                            android:text="PROJ INCOME"
                             android:textColor="@color/white"
                             android:textStyle="bold"
                             android:textSize="11sp"
@@ -321,7 +321,7 @@
                         <TextView
                             android:layout_width="120dp"
                             android:layout_height="match_parent"
-                            android:text="EXPENSES"
+                            android:text="PROJ EXP"
                             android:textColor="@color/white"
                             android:textStyle="bold"
                             android:textSize="11sp"
@@ -332,7 +332,7 @@
                         <TextView
                             android:layout_width="120dp"
                             android:layout_height="match_parent"
-                            android:text="PROFIT"
+                            android:text="PROJ NET"
                             android:textColor="@color/white"
                             android:textStyle="bold"
                             android:textSize="11sp"
@@ -375,7 +375,7 @@
                 android:layout_marginBottom="16dp"
                 app:cardCornerRadius="12dp"
                 app:cardElevation="4dp"
-                app:cardBackgroundColor="@color/white">
+                app:cardBackgroundColor="@color/surface">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -386,7 +386,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="💰 Income vs Expenses"
+                        android:text="💰 Projected Income vs Expenses"
                         android:textStyle="bold"
                         android:textColor="@color/text_primary"
                         android:textSize="16sp"
@@ -405,7 +405,7 @@
                 android:layout_height="wrap_content"
                 app:cardCornerRadius="12dp"
                 app:cardElevation="4dp"
-                app:cardBackgroundColor="@color/white">
+                app:cardBackgroundColor="@color/surface">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -416,7 +416,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="📈 Profit Trend"
+                        android:text="📈 Projected Net Income Trend"
                         android:textStyle="bold"
                         android:textColor="@color/text_primary"
                         android:textSize="16sp"
@@ -438,7 +438,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_alignParentBottom="true"
-        android:background="@color/white"
+        android:background="@color/surface"
         app:menu="@menu/menu_bottom_nav"
         app:itemIconTint="@color/nav_selected"
         app:itemTextColor="@color/nav_selected"

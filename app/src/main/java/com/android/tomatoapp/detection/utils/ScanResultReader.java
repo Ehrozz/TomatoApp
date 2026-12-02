@@ -131,32 +131,32 @@ public final class ScanResultReader {
 
     public static String severityLabel(String title, String description) {
         Kind kind = kindFromTitle(title);
+        if (kind == Kind.HEALTHY) return "";
         if (kind == Kind.DISEASE || kind == Kind.ROTTEN) return "High";
         if (kind == Kind.DISORDER) {
             String name = lower(title);
             if (name.contains("blossom") || name.contains("crack")) return "Medium";
             return "Low";
         }
-        if (kind == Kind.HEALTHY) {
-            String line = lower(ripenessLine(description));
-            if (line.contains("overripe")) return "Low";
-            return "None";
-        }
         return "Unknown";
     }
 
     /**
      * One line, with no leading type word.
+     * Healthy fruit/leaf scans omit contagious and severity.
      * An uncertain condition is Unknown / Unknown. Rotten with no condition line is Unknown / High.
      */
     public static String findingTypeLine(String title, String description) {
+        Kind kind = kindFrom(title, description);
+        if (kind == Kind.HEALTHY) {
+            return "";
+        }
         if (conditionIsUncertain(description)) {
             return "Contagious: Unknown · Severity: Unknown";
         }
         if (rottenWithoutCondition(title, description)) {
             return "Contagious: Unknown · Severity: High";
         }
-        Kind kind = kindFrom(title, description);
         String contagious = kind == Kind.DISEASE ? "Yes" : "No";
         return "Contagious: " + contagious + " · Severity: " + severityLabel(title, description);
     }

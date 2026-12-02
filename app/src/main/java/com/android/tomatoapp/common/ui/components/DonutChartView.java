@@ -8,6 +8,7 @@ import android.util.AttributeSet;
 import android.view.View;
 
 import androidx.core.content.ContextCompat;
+import com.android.tomatoapp.R;
 
 public class DonutChartView extends View {
     private Paint paint;
@@ -81,7 +82,7 @@ public class DonutChartView extends View {
 
         // Draw background circle (light gray) if no data
         if (values == null || values.length == 0 || totalValue == 0) {
-            paint.setColor(0xFFE0E0E0); // Light gray
+            paint.setColor(ContextCompat.getColor(getContext(), R.color.border));
             canvas.drawArc(rectF, 0, 360, false, paint);
             return;
         }

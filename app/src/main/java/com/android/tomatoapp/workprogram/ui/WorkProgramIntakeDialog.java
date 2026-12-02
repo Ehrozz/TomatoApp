@@ -27,6 +27,7 @@ import com.android.tomatoapp.workprogram.data.IntakeAnswers;
 import com.android.tomatoapp.common.utils.PhaseHelper;
 import com.android.tomatoapp.common.utils.AppClock;
 import com.google.android.material.button.MaterialButton;
+import androidx.core.content.ContextCompat;
 
 public class WorkProgramIntakeDialog {
 
@@ -120,9 +121,9 @@ public class WorkProgramIntakeDialog {
                 addSub("How many times have you plowed the land?",
                         new String[]{"1", "2", "3", IntakeAnswers.NOT_DONE, IntakeAnswers.ONGOING},
                         answers.plowCount, value -> answers.plowCount = value);
-                addSub("Did you harrow on the last plowing?",
-                        new String[]{IntakeAnswers.YES, IntakeAnswers.ONGOING, IntakeAnswers.NOT_YET},
-                        answers.harrowLastPlowing, value -> answers.harrowLastPlowing = value);
+                addSub("How many times have you harrow?",
+                        new String[]{"1", "2", "3", IntakeAnswers.NOT_DONE, IntakeAnswers.ONGOING},
+                        answers.harrowCount, value -> answers.harrowCount = value);
                 addSub("Have you made furrows?",
                         new String[]{IntakeAnswers.YES, IntakeAnswers.ONGOING, IntakeAnswers.NOT_YET},
                         answers.madeFurrows, value -> answers.madeFurrows = value);
@@ -174,14 +175,14 @@ public class WorkProgramIntakeDialog {
                     plantCountLabel.setText(IntakeAnswers.YES.equals(answers.transplanted)
                             ? "How many plants did you transplant?"
                             : "Estimated number of plants you will transplant (you can update it later)");
-                    plantCountLabel.setTextColor(android.graphics.Color.BLACK);
+                    plantCountLabel.setTextColor(ContextCompat.getColor(context, R.color.text));
                     plantCountLabel.setTextSize(13);
                     plantCountLabel.setPadding(0, 16, 0, 4);
                     subQuestions.addView(plantCountLabel);
 
                     EditText plantCountInput = new EditText(context);
                     plantCountInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-                    plantCountInput.setTextColor(android.graphics.Color.BLACK);
+                    plantCountInput.setTextColor(ContextCompat.getColor(context, R.color.text));
                     plantCountInput.setText(answers.plantCount);
                     plantCountInput.addTextChangedListener(new android.text.TextWatcher() {
                         @Override
@@ -262,7 +263,7 @@ public class WorkProgramIntakeDialog {
             RadioButton button = new RadioButton(context);
             button.setId(View.generateViewId());
             button.setText(options[i]);
-            button.setTextColor(android.graphics.Color.BLACK);
+            button.setTextColor(ContextCompat.getColor(context, R.color.text));
             button.setPadding(8, 12, 8, 12);
             if (options[i].equals(selected)) button.setChecked(true);
             mainChoices.addView(button);
@@ -334,10 +335,10 @@ public class WorkProgramIntakeDialog {
         addMilestoneNotice();
         TextView field = new TextView(context);
         field.setText(label + (selected == null || selected.isEmpty() ? "" : "\n" + selected));
-        field.setTextColor(android.graphics.Color.BLACK);
+        field.setTextColor(ContextCompat.getColor(context, R.color.text));
         field.setTextSize(13);
         field.setPadding(12, 14, 12, 14);
-        field.setBackgroundColor(0xFFFFF3CD);
+        field.setBackgroundColor(ContextCompat.getColor(context, R.color.orange_light));
         field.setTypeface(null, android.graphics.Typeface.BOLD);
         field.setOnClickListener(v -> {
             Calendar today = Calendar.getInstance();
@@ -365,18 +366,18 @@ public class WorkProgramIntakeDialog {
         TextView notice = new TextView(context);
         notice.setTag("milestone_notice");
         notice.setText("REQUIRED MILESTONE DATE\nTap the highlighted question below to record it.");
-        notice.setTextColor(android.graphics.Color.BLACK);
+        notice.setTextColor(ContextCompat.getColor(context, R.color.text));
         notice.setTextSize(12);
         notice.setTypeface(null, android.graphics.Typeface.BOLD);
         notice.setPadding(12, 12, 12, 12);
-        notice.setBackgroundColor(0xFFE8F5E9);
+        notice.setBackgroundColor(ContextCompat.getColor(context, R.color.green_light));
         subQuestions.addView(notice);
     }
 
     private void addSub(String title, String[] options, String selected, ChoiceListener listener) {
         TextView label = new TextView(context);
         label.setText(title);
-        label.setTextColor(android.graphics.Color.BLACK);
+        label.setTextColor(ContextCompat.getColor(context, R.color.text));
         label.setTextSize(13);
         label.setPadding(0, 16, 0, 4);
         subQuestions.addView(label);
@@ -387,7 +388,7 @@ public class WorkProgramIntakeDialog {
             RadioButton button = new RadioButton(context);
             button.setId(View.generateViewId());
             button.setText(option);
-            button.setTextColor(android.graphics.Color.BLACK);
+            button.setTextColor(ContextCompat.getColor(context, R.color.text));
             button.setTextSize(12);
             if (option.equals(selected)) button.setChecked(true);
             group.addView(button);
@@ -441,7 +442,7 @@ public class WorkProgramIntakeDialog {
     private void addInfo(String text) {
         TextView info = new TextView(context);
         info.setText(text);
-        info.setTextColor(0xFF6B7280);
+        info.setTextColor(ContextCompat.getColor(context, R.color.muted));
         info.setTextSize(12);
         info.setPadding(0, 12, 0, 4);
         subQuestions.addView(info);

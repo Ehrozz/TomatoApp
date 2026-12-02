@@ -36,10 +36,11 @@ public class LeafDecisionTest {
     public void healthyLeaf() {
         LeafDecision.Result result = LeafDecision.decide(LABELS, peak(4, 0.88f, 0, 0.05f));
         assertTrue(result.accepted);
-        assertEquals("Healthy Tomato", result.title);
+        assertEquals("Healthy Tomato Leaf", result.title);
         assertEquals("Healthy Tomato Leaf", result.lookupKey);
         assertEquals("HEALTHY", result.conditionType);
-        assertEquals("Healthy Tomato", result.notificationTitle);
+        assertEquals("Healthy Tomato Leaf", result.notificationTitle);
+        assertEquals("This tomato leaf looks healthy.", result.notificationMessage);
     }
 
     @Test
@@ -47,8 +48,9 @@ public class LeafDecisionTest {
         LeafDecision.Result compact = LeafDecision.decide(LABELS, peak(5, 0.90f, 4, 0.05f));
         assertFalse(compact.accepted);
         assertEquals("NOT_TOMATO", compact.status);
-        assertEquals("Not a Tomato", compact.topLabel);
-        assertEquals("Healthy Tomato", compact.secondLabel);
+        assertEquals("Not a Tomato Leaf", compact.statusTitle);
+        assertEquals("Not a Tomato Leaf", compact.topLabel);
+        assertEquals("Healthy Tomato Leaf", compact.secondLabel);
 
         String[] hyphen = LABELS.clone();
         hyphen[5] = "non-tomato";

@@ -15,6 +15,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "160472928974-89jhvdqliinsjhc5f1npjnie7ccje2ja.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.android.tomatoapp",
+            "certificate_hash": "284808293ca9e7fdd4a6140de86cdf27f0e66b05"
+          }
+        },
+        {
           "client_id": "160472928974-p2pv6sct0l0979v6kricrhni9ei9836d.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {

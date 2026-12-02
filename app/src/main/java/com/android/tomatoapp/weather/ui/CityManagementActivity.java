@@ -33,6 +33,7 @@ import androidx.annotation.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
+import androidx.core.content.ContextCompat;
 
 public class CityManagementActivity extends BaseBottomNavActivity {
 
@@ -230,8 +231,8 @@ public class CityManagementActivity extends BaseBottomNavActivity {
             public View getView(int position, View convertView, android.view.ViewGroup parent) {
                 View view = super.getView(position, convertView, parent);
                 android.widget.TextView textView = view.findViewById(android.R.id.text1);
-                if (textView != null) textView.setTextColor(android.graphics.Color.BLACK);
-                view.setBackgroundColor(getResources().getColor(R.color.cream, getTheme()));
+                if (textView != null) textView.setTextColor(ContextCompat.getColor(getContext(), R.color.text));
+                view.setBackgroundColor(ContextCompat.getColor(getContext(), R.color.surface));
                 return view;
             }
 
@@ -239,8 +240,8 @@ public class CityManagementActivity extends BaseBottomNavActivity {
             public View getDropDownView(int position, View convertView, android.view.ViewGroup parent) {
                 View view = super.getDropDownView(position, convertView, parent);
                 android.widget.TextView textView = view.findViewById(android.R.id.text1);
-                if (textView != null) textView.setTextColor(android.graphics.Color.BLACK);
-                view.setBackgroundColor(getResources().getColor(R.color.cream, getTheme()));
+                if (textView != null) textView.setTextColor(ContextCompat.getColor(getContext(), R.color.text));
+                view.setBackgroundColor(ContextCompat.getColor(getContext(), R.color.surface));
                 return view;
             }
         };

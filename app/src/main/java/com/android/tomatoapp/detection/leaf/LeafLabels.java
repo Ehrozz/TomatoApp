@@ -24,11 +24,11 @@ public final class LeafLabels {
             case "Tomato___Tomato_Yellow_Leaf_Curl_Virus":
                 return "Tomato Yellow Leaf Curl Virus";
             case "Tomato___healthy":
-                return "Healthy Tomato";
+                return "Healthy Tomato Leaf";
             default:
                 break;
         }
-        if (isNotTomato(trimmed)) return "Not a Tomato";
+        if (isNotTomato(trimmed)) return "Not a Tomato Leaf";
         return fallback(trimmed);
     }
 

@@ -34,7 +34,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginBottom="16dp"
-                    app:cardBackgroundColor="@color/white"
+                    app:cardBackgroundColor="@color/surface"
                     app:cardCornerRadius="20dp"
                     app:cardElevation="4dp">
 
@@ -49,7 +49,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="Cultivar: "
-                            android:textColor="@android:color/black"
+                            android:textColor="@color/text"
                             android:textSize="20sp"
                             android:textStyle="bold" />
 
@@ -59,7 +59,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
                             android:text="Date: "
-                            android:textColor="@android:color/black"
+                            android:textColor="@color/text"
                             android:textSize="14sp" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
@@ -69,7 +69,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginBottom="16dp"
-                    app:cardBackgroundColor="@color/white"
+                    app:cardBackgroundColor="@color/surface"
                     app:cardCornerRadius="20dp"
                     app:cardElevation="4dp">
 
@@ -78,7 +78,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:text="Total: ₱0.00"
-                        android:textColor="@android:color/black"
+                        android:textColor="@color/text"
                         android:textSize="24sp"
                         android:textStyle="bold"
                         android:gravity="center"
@@ -90,7 +90,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginBottom="16dp"
-                    app:cardBackgroundColor="@color/white"
+                    app:cardBackgroundColor="@color/surface"
                     app:cardCornerRadius="20dp"
                     app:cardElevation="4dp">
 
@@ -104,7 +104,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="1. Hired Work (Labor)"
-                            android:textColor="@android:color/black"
+                            android:textColor="@color/text"
                             android:textSize="18sp"
                             android:textStyle="bold"
                             android:layout_marginBottom="16dp" />
@@ -131,7 +131,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:text="Labor Sub-total: ₱0.00"
-                            android:textColor="@android:color/black"
+                            android:textColor="@color/text"
                             android:textSize="16sp"
                             android:textStyle="bold"
                             android:gravity="right"
@@ -145,7 +145,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginBottom="16dp"
-                    app:cardBackgroundColor="@color/white"
+                    app:cardBackgroundColor="@color/surface"
                     app:cardCornerRadius="20dp"
                     app:cardElevation="4dp">
 
@@ -159,7 +159,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="2. Material"
-                            android:textColor="@android:color/black"
+                            android:textColor="@color/text"
                             android:textSize="18sp"
                             android:textStyle="bold"
                             android:layout_marginBottom="16dp" />
@@ -186,7 +186,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:text="Material Sub-total: ₱0.00"
-                            android:textColor="@android:color/black"
+                            android:textColor="@color/text"
                             android:textSize="16sp"
                             android:textStyle="bold"
                             android:gravity="right"
@@ -200,7 +200,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginBottom="16dp"
-                    app:cardBackgroundColor="@color/white"
+                    app:cardBackgroundColor="@color/surface"
                     app:cardCornerRadius="20dp"
                     app:cardElevation="4dp">
 
@@ -214,7 +214,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="3. Equipment / Tools"
-                            android:textColor="@android:color/black"
+                            android:textColor="@color/text"
                             android:textSize="18sp"
                             android:textStyle="bold"
                             android:layout_marginBottom="16dp" />
@@ -241,7 +241,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:text="Equipment Sub-total: ₱0.00"
-                            android:textColor="@android:color/black"
+                            android:textColor="@color/text"
                             android:textSize="16sp"
                             android:textStyle="bold"
                             android:gravity="right"
@@ -255,7 +255,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginBottom="16dp"
-                    app:cardBackgroundColor="@color/white"
+                    app:cardBackgroundColor="@color/surface"
                     app:cardCornerRadius="20dp"
                     app:cardElevation="4dp">
 
@@ -269,7 +269,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="4. Miscellaneous"
-                            android:textColor="@android:color/black"
+                            android:textColor="@color/text"
                             android:textSize="18sp"
                             android:textStyle="bold"
                             android:layout_marginBottom="16dp" />
@@ -296,7 +296,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:text="Miscellaneous Sub-total: ₱0.00"
-                            android:textColor="@android:color/black"
+                            android:textColor="@color/text"
                             android:textSize="16sp"
                             android:textStyle="bold"
                             android:gravity="right"
@@ -320,7 +320,7 @@
                         android:layout_weight="1"
                         android:layout_marginEnd="8dp"
                         android:text="Edit"
-                            android:textColor="@android:color/black"
+                            android:textColor="@color/text"
                         android:backgroundTint="@color/warm_orange"
                         android:textSize="16sp"
                         android:padding="16dp"
@@ -333,7 +333,7 @@
                         android:layout_weight="1"
                         android:layout_marginStart="8dp"
                         android:text="Save"
-                            android:textColor="@android:color/black"
+                            android:textColor="@color/text"
                         android:backgroundTint="@color/fresh_green"
                         android:textSize="16sp"
                         android:padding="16dp"
@@ -349,7 +349,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_alignParentBottom="true"
-        android:background="@color/white"
+        android:background="@color/surface"
         app:menu="@menu/menu_bottom_nav"
         app:itemIconTint="@color/nav_selected"
         app:itemTextColor="@color/nav_selected"

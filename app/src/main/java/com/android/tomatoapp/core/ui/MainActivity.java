@@ -35,11 +35,10 @@ import com.google.firebase.database.DatabaseError;
 import com.google.firebase.database.ValueEventListener;
 
 import com.android.tomatoapp.R;
-import com.android.tomatoapp.auth.ui.Login;
 import com.android.tomatoapp.auth.ui.ProfileActivity;
 import com.android.tomatoapp.common.managers.TutorialManager;
+import com.android.tomatoapp.common.ui.tutorial.HomeSpotlightTutorial;
 import com.android.tomatoapp.common.models.IPM;
-import com.android.tomatoapp.common.ui.dialogs.TermsDialog;
 import com.android.tomatoapp.common.utils.PhilippineLocations;
 import com.android.tomatoapp.common.utils.QuezonBarangays;
 import com.android.tomatoapp.core.network.LocalDataManager;
@@ -292,9 +291,8 @@ public class MainActivity extends BaseBottomNavActivity {
         }
 
         if (user == null) {
-            Intent intent = new Intent(getApplicationContext(), Login.class);
-            startActivity(intent);
-            finish();
+            NavigationHelper.openLoginClearingTask(this);
+            return;
         }
 
         View mainView = findViewById(R.id.main);
@@ -646,7 +644,7 @@ public class MainActivity extends BaseBottomNavActivity {
             }
         }
         Collections.sort(allProvincesList);
-        android.widget.ArrayAdapter<String> provinceAdapter = createBlackTextAdapter(allProvincesList);
+        android.widget.ArrayAdapter<String> provinceAdapter = createThemedAdapter(allProvincesList);
         provinceSpinner.setAdapter(provinceAdapter);
 
         // Province Listener
@@ -673,7 +671,7 @@ public class MainActivity extends BaseBottomNavActivity {
                 }
             }
             Collections.sort(citiesInProvince);
-            android.widget.ArrayAdapter<String> cityAdapter = createBlackTextAdapter(citiesInProvince);
+            android.widget.ArrayAdapter<String> cityAdapter = createThemedAdapter(citiesInProvince);
             citySpinner.setAdapter(cityAdapter);
         });
 
@@ -687,7 +685,7 @@ public class MainActivity extends BaseBottomNavActivity {
 
             // Populate mock Barangays
             String[] barangays = getBarangays(citySelected[0]);
-            android.widget.ArrayAdapter<String> brgyAdapter = createBlackTextAdapter(java.util.Arrays.asList(barangays));
+            android.widget.ArrayAdapter<String> brgyAdapter = createThemedAdapter(java.util.Arrays.asList(barangays));
             brgySpinner.setAdapter(brgyAdapter);
         });
 
@@ -736,14 +734,14 @@ public class MainActivity extends BaseBottomNavActivity {
         dialog.show();
     }
 
-    private android.widget.ArrayAdapter<String> createBlackTextAdapter(List<String> options) {
+    private android.widget.ArrayAdapter<String> createThemedAdapter(List<String> options) {
         return new android.widget.ArrayAdapter<String>(this, android.R.layout.simple_dropdown_item_1line, options) {
             @Override
             public View getView(int position, View convertView, android.view.ViewGroup parent) {
                 View view = super.getView(position, convertView, parent);
                 TextView textView = view.findViewById(android.R.id.text1);
-                if (textView != null) textView.setTextColor(android.graphics.Color.BLACK);
-                view.setBackgroundColor(getResources().getColor(R.color.cream, getTheme()));
+                if (textView != null) textView.setTextColor(ContextCompat.getColor(getContext(), R.color.text));
+                view.setBackgroundColor(ContextCompat.getColor(getContext(), R.color.surface));
                 return view;
             }
 
@@ -751,8 +749,8 @@ public class MainActivity extends BaseBottomNavActivity {
             public View getDropDownView(int position, View convertView, android.view.ViewGroup parent) {
                 View view = super.getDropDownView(position, convertView, parent);
                 TextView textView = view.findViewById(android.R.id.text1);
-                if (textView != null) textView.setTextColor(android.graphics.Color.BLACK);
-                view.setBackgroundColor(getResources().getColor(R.color.cream, getTheme()));
+                if (textView != null) textView.setTextColor(ContextCompat.getColor(getContext(), R.color.text));
+                view.setBackgroundColor(ContextCompat.getColor(getContext(), R.color.surface));
                 return view;
             }
         };
@@ -835,17 +833,41 @@ public class MainActivity extends BaseBottomNavActivity {
     }
 
     private void maybeStartTutorial() {
-        if (tutorialRequested || user == null) {
+        if (user == null) {
+            return;
+        }
+
+        boolean forceStart = getIntent() != null
+                && getIntent().getBooleanExtra(HomeSpotlightTutorial.EXTRA_START_TUTORIAL, false);
+        if (forceStart && getIntent() != null) {
+            getIntent().removeExtra(HomeSpotlightTutorial.EXTRA_START_TUTORIAL);
+            tutorialRequested = false;
+        }
+
+        if (tutorialRequested) {
+            return;
+        }
+
+        boolean shouldShow = forceStart || TutorialManager.shouldShowTutorial(this, user.getUid());
+        if (!shouldShow) {
             return;
         }
 
         tutorialRequested = true;
-        if (TutorialManager.shouldShowTutorial(this, user.getUid())) {
-            new Handler(Looper.getMainLooper()).postDelayed(() -> {
-                if (!isFinishing()) {
-                    TutorialManager.startTutorial(this, user.getUid());
-                }
-            }, 900);
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            if (!isFinishing() && !isDestroyed()) {
+                TutorialManager.startTutorial(this, user.getUid());
+            }
+        }, forceStart ? 400 : 900);
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (intent != null && intent.getBooleanExtra(HomeSpotlightTutorial.EXTRA_START_TUTORIAL, false)) {
+            tutorialRequested = false;
+            maybeStartTutorial();
         }
     }
 

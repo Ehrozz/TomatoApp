@@ -16,7 +16,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="Start New Program"
-            android:textColor="@android:color/black"
+            android:textColor="@color/text"
             android:textSize="22sp"
             android:textStyle="bold"
             android:layout_marginBottom="8dp" />
@@ -26,7 +26,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="Ongoing planting: Earlier phases will be marked completed."
-            android:textColor="@android:color/black"
+            android:textColor="@color/text"
             android:textSize="13sp"
             android:padding="10dp"
             android:background="@color/light_green"
@@ -37,7 +37,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="Fill in the details to generate your planting schedule."
-            android:textColor="@android:color/black"
+            android:textColor="@color/text"
             android:textSize="14sp"
             android:layout_marginBottom="24dp" />
 
@@ -50,8 +50,8 @@
             android:layout_marginBottom="16dp"
             android:hint="Select Cultivar"
             app:startIconDrawable="@drawable/ic_book"
-            app:startIconTint="@android:color/black"
-            app:hintTextColor="@android:color/black"
+            app:startIconTint="@color/text"
+            app:hintTextColor="@color/text"
             app:boxCornerRadiusTopStart="12dp"
             app:boxCornerRadiusTopEnd="12dp"
             app:boxCornerRadiusBottomStart="12dp"
@@ -62,10 +62,10 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:inputType="none"
-                android:popupBackground="@android:color/white"
-                android:backgroundTint="@android:color/white"
-                android:textColor="@android:color/black"
-                android:textColorHint="@android:color/black" />
+                android:popupBackground="@color/surface"
+                android:backgroundTint="@color/surface"
+                android:textColor="@color/text"
+                android:textColorHint="@color/text_secondary" />
         </com.google.android.material.textfield.TextInputLayout>
 
         <!-- Land Area -->
@@ -77,8 +77,8 @@
             android:layout_marginBottom="16dp"
             android:hint="Land Area"
             app:startIconDrawable="@drawable/ic_map_pin_area"
-            app:startIconTint="@android:color/black"
-            app:hintTextColor="@android:color/black"
+            app:startIconTint="@color/text"
+            app:hintTextColor="@color/text"
             app:boxCornerRadiusTopStart="12dp"
             app:boxCornerRadiusTopEnd="12dp"
             app:boxCornerRadiusBottomStart="12dp"
@@ -92,8 +92,8 @@
                 android:imeOptions="actionDone"
                 android:maxLines="1"
                 android:importantForAutofill="no"
-                android:textColor="@android:color/black"
-                android:textColorHint="@android:color/black" />
+                android:textColor="@color/text"
+                android:textColorHint="@color/text_secondary" />
         </com.google.android.material.textfield.TextInputLayout>
 
         <!-- Start Date -->
@@ -105,8 +105,8 @@
             android:layout_marginBottom="24dp"
             android:hint="Starting Date"
             app:startIconDrawable="@drawable/ic_home"
-            app:startIconTint="@android:color/black"
-            app:hintTextColor="@android:color/black"
+            app:startIconTint="@color/text"
+            app:hintTextColor="@color/text"
             app:boxCornerRadiusTopStart="12dp"
             app:boxCornerRadiusTopEnd="12dp"
             app:boxCornerRadiusBottomStart="12dp"
@@ -119,8 +119,8 @@
                 android:focusable="false"
                 android:clickable="true"
                 android:cursorVisible="false"
-                android:textColor="@android:color/black"
-                android:textColorHint="@android:color/black" />
+                android:textColor="@color/text"
+                android:textColorHint="@color/text_secondary" />
         </com.google.android.material.textfield.TextInputLayout>
 
         <com.google.android.material.button.MaterialButton
@@ -128,7 +128,7 @@
             android:layout_width="match_parent"
             android:layout_height="60dp"
             android:text="Initialize Program"
-            android:textColor="@android:color/black"
+            android:textColor="@color/text"
             android:textSize="16sp"
             android:textStyle="bold"
             app:cornerRadius="16dp"

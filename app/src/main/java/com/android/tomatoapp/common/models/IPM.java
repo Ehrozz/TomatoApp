@@ -22,6 +22,7 @@ import com.android.tomatoapp.workprogram.data.WorkProgramRepository;
 import com.android.tomatoapp.workprogram.ui.WorkProgramSelectionDialog;
 
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public class IPM extends BaseBottomNavActivity {
 
@@ -29,6 +30,8 @@ public class IPM extends BaseBottomNavActivity {
     CardView HistoryCard;
     CardView InformationCard;
     private WorkProgramRepository workProgramRepository;
+    /** Guards against loadAllForCurrentUser firing the dialog multiple times. */
+    private final AtomicBoolean workProgramPromptShown = new AtomicBoolean(false);
 
 
     @Override
@@ -43,7 +46,10 @@ public class IPM extends BaseBottomNavActivity {
 
         workProgramRepository = new WorkProgramRepository(this);
 
-        ScanCard.setOnClickListener(v -> showDetectionTypeDialog());
+        ScanCard.setOnClickListener(v -> {
+            workProgramPromptShown.set(false);
+            showDetectionTypeDialog();
+        });
 
         HistoryCard.setOnClickListener(v -> {
             Intent intent = new Intent(IPM.this, DetectionHistoryActivity.class);
@@ -75,13 +81,15 @@ public class IPM extends BaseBottomNavActivity {
 
     private void showDetectionTypeDialog() {
         DetectionTypeDialog dialog = new DetectionTypeDialog(this, type -> {
-            // After detection type is selected, show work program selection if available
             workProgramRepository.loadAllForCurrentUser(programs -> {
                 runOnUiThread(() -> {
+                    // loadAllForCurrentUser can emit local → Firebase → stats; show dialog once.
+                    if (!workProgramPromptShown.compareAndSet(false, true)) {
+                        return;
+                    }
                     if (programs != null && !programs.isEmpty()) {
                         showWorkProgramSelectionDialog(programs, type);
                     } else {
-                        // No work programs, launch scanner without program info
                         launchCameraInterface(type, null, null, -1);
                     }
                 });
@@ -90,19 +98,19 @@ public class IPM extends BaseBottomNavActivity {
         dialog.show();
     }
 
-    private void showWorkProgramSelectionDialog(List<WorkProgramEntity> programs, DetectionTypeDialog.DetectionType detectionType) {
+    private void showWorkProgramSelectionDialog(List<WorkProgramEntity> programs,
+                                                DetectionTypeDialog.DetectionType detectionType) {
         WorkProgramSelectionDialog dialog = new WorkProgramSelectionDialog(
             this,
             programs,
             new WorkProgramSelectionDialog.OnWorkProgramSelectedListener() {
                 @Override
                 public void onWorkProgramSelected(WorkProgramEntity program) {
-                    // Calculate phase based on start date
                     int phase = calculatePhase(program.startingDate, program.cultivarName);
-                    launchCameraInterface(detectionType, program.id, 
+                    launchCameraInterface(detectionType, program.id,
                             program.cultivarName, phase);
                 }
-                
+
                 @Override
                 public void onContinueWithoutProgram() {
                     launchCameraInterface(detectionType, null, null, -1);
@@ -128,7 +136,7 @@ public class IPM extends BaseBottomNavActivity {
         }
     }
 
-    private void launchCameraInterface(DetectionTypeDialog.DetectionType detectionType, 
+    private void launchCameraInterface(DetectionTypeDialog.DetectionType detectionType,
                                       String programId, String cultivar, int phase) {
         Intent intent = new Intent(IPM.this, CameraInterface.class);
         intent.putExtra(CameraInterface.EXTRA_DETECTION_TYPE, detectionType.name());

@@ -90,8 +90,8 @@ public class ResearchExporter {
             
             // Write CSV header with weather columns
             writer.append("Program ID,Cultivar,Planting Date,Harvest Date,Area (hectare),Season,Season Month,Is Off-Season,");
-            writer.append("Projected Income (PHP),Projected Expenses (PHP),Net Profit (PHP),");
-            writer.append("Plants Planted,Estimated Yield (kg),Estimated Yield (kg/hectare),Estimated Harvest Date,Cost per kg (PHP),");
+            writer.append("Projected Income (PHP),Projected Expenses (PHP),Projected Net Income (PHP),");
+            writer.append("Plants Planted,Estimated Yield (kg),Estimated Yield (kg/hectare),Estimated Harvest Date,");
             writer.append("Actual Yield (kg/hectare),Total Yield (kg),Completion Rate (%),");
             writer.append("Avg Temperature (°C),Avg Min Temp (°C),Avg Max Temp (°C),");
             writer.append("Total Precipitation (mm),Avg Humidity (%),");
@@ -118,7 +118,6 @@ public class ResearchExporter {
                 writer.append(String.format(Locale.getDefault(), "%.2f", program.estimatedYieldKg)).append(",");
                 writer.append(String.format(Locale.getDefault(), "%.2f", program.estimatedYieldPerHa)).append(",");
                 writer.append(escapeCsv(program.estimatedHarvestDate)).append(",");
-                writer.append(String.format(Locale.getDefault(), "%.2f", program.costPerKg)).append(",");
                 writer.append(String.format(Locale.getDefault(), "%.2f", program.actualYield)).append(",");
                 writer.append(String.format(Locale.getDefault(), "%.2f", program.totalYield)).append(",");
                 writer.append(String.format(Locale.getDefault(), "%.2f", program.completionRate)).append(",");
@@ -218,15 +217,16 @@ public class ResearchExporter {
     private static String[] csvHeaders() {
         return new String[] {
                 "Program ID", "Cultivar / Variety", "Area (ha)", "Area (m2)", "Plants Planted (count)",
-                "Start Date", "Projected Income (PHP)", "Expenses Used (PHP)", "Profit (PHP)",
-                "Saved to Analytics", "Expenses Basis", "Planned Expenses (PHP)",
-                "Logged Expenses to Date (PHP)", "Budget Used (%)", "Season", "Planting Month (1-12)",
+                "Start Date", "Projected Income (PHP)", "Projected Expenses (PHP)",
+                "Projected Net Income (PHP)", "Saved to Analytics", "Expenses Basis",
+                "Expenses Used (PHP)", "Logged Expenses to Date (PHP)", "Budget Used (%)",
+                "Season", "Planting Month (1-12)",
                 "Is Off-Season", "Estimated Harvest Date", "Harvest Date (actual)",
                 "Avg Fruits per Plant (fruits/plant)", "Avg Fruit Weight (g/fruit)", "Expected Loss (%)",
                 "Selling Price (PHP/kg)", "Estimated Yield (kg)", "Actual Yield (kg)", "Actual Yield (kg/ha)",
                 "Yield Used (kg)", "Yield Basis", "Yield per Hectare (kg/ha)", "Yield per Plant (kg/plant)",
                 "Income per Hectare (PHP/ha)", "Expenses per Hectare (PHP/ha)", "Profit per Hectare (PHP/ha)",
-                "Cost per kg (PHP/kg)", "Margin (%)", "ROI (%)", "Break-even Yield (kg)",
+                "Margin (%)", "ROI (%)", "Break-even Yield (kg)",
                 "Phase 1 Budget (PHP)", "Phase 2 Budget (PHP)", "Phase 3 Budget (PHP)",
                 "Phase 4 Budget (PHP)", "Phase 5 Budget (PHP)", "Completion Rate (%)",
                 "Total Tasks", "Completed Tasks", "Missed Tasks", "Skipped Tasks",
@@ -248,12 +248,12 @@ public class ResearchExporter {
                 String.format(Locale.US, "%d", AreaFormat.squareMetres(program.areaSize)),
                 String.valueOf(program.plantCount),
                 FinanceSummary.isoDay(program.startingDate),
-                financeNumber(finance.income, saved),
-                financeNumber(finance.expensesUsed, saved),
-                financeNumber(finance.profit, saved),
+                financeNumber(program.projectedIncome, saved),
+                financeNumber(program.projectedExpenses, saved),
+                financeNumber(program.projectedIncome - program.projectedExpenses, saved),
                 saved ? "Yes" : "No",
                 saved ? finance.expensesBasis : "",
-                financeNumber(finance.plannedExpenses, saved),
+                financeNumber(finance.expensesUsed, saved),
                 financeNumber(finance.loggedToDate, saved),
                 financeNumber(finance.budgetUsedPct, saved),
                 season,
@@ -275,7 +275,6 @@ public class ResearchExporter {
                 financeNumber(finance.incomePerHa, saved),
                 financeNumber(finance.expensesPerHa, saved),
                 financeNumber(finance.profitPerHa, saved),
-                financeNumber(finance.costPerKg, saved),
                 financeNumber(finance.marginPct, saved),
                 financeNumber(finance.roiPct, saved),
                 financeNumber(finance.breakEvenYieldKg, saved),

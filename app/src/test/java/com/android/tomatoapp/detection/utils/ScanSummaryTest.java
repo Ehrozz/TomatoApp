@@ -10,16 +10,37 @@ public class ScanSummaryTest {
     @Test
     public void healthyLeafUsesTheReadableName() {
         ScanSummary summary = ScanSummary.of("Tomato___healthy", "", "96%");
-        assertEquals("Healthy Tomato", summary.normalizedTitle);
-        assertEquals("Healthy Tomato", summary.name);
+        assertEquals("Healthy Tomato Leaf", summary.normalizedTitle);
+        assertEquals("Healthy Tomato Leaf", summary.name);
         assertEquals(ScanResultReader.Kind.HEALTHY, summary.kind);
         assertEquals("Healthy", summary.statusLabel);
         assertEquals("Leaf", summary.scanType);
         assertEquals("96%", summary.confidence);
         assertEquals("Overall", summary.confidenceBasis);
-        assertEquals("No", summary.contagious);
-        assertEquals("None", summary.severity);
+        assertEquals("", summary.contagious);
+        assertEquals("", summary.severity);
         assertFalse(summary.name.contains("_"));
+    }
+
+    @Test
+    public void savedHealthyLeafIsNamedAsALeaf() {
+        ScanSummary leaf = ScanSummary.of(
+                "Healthy Tomato",
+                "This tomato leaf shows no visible signs of disease.",
+                "90%");
+        assertEquals("Healthy Tomato Leaf", leaf.normalizedTitle);
+        assertEquals("Leaf", leaf.scanType);
+
+        ScanSummary fruit = ScanSummary.of(
+                "Healthy Tomato",
+                "Ripeness: Ripe (90%)",
+                "90%");
+        assertEquals("Healthy Tomato", fruit.normalizedTitle);
+        assertEquals("Fruit", fruit.scanType);
+
+        ScanSummary missed = ScanSummary.of("Not a Tomato", "", "");
+        assertEquals("Not a Tomato Leaf", missed.normalizedTitle);
+        assertEquals("Leaf", missed.scanType);
     }
 
     @Test

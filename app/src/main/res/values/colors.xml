@@ -56,4 +56,10 @@
     <color name="scan_blue">#1976D2</color>
     <color name="info_green">#3DBE5A</color>
     <color name="fresh_green_light">#E6F4EA</color>
+
+    <color name="surface_variant">#F5F5F5</color>
+    <color name="purple_light">#F3E5F5</color>
+    <color name="green_text">#1B5E20</color>
+    <color name="orange_text">#B45309</color>
+    <color name="purple_text">#9C27B0</color>
 </resources>

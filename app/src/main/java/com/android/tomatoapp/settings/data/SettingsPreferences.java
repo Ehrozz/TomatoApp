@@ -3,6 +3,8 @@ package com.android.tomatoapp.settings.data;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import androidx.appcompat.app.AppCompatDelegate;
+
 import java.text.SimpleDateFormat;
 import java.util.Locale;
 
@@ -14,11 +16,8 @@ public final class SettingsPreferences {
     private static final String PREFS_NAME = "app_settings";
     
     // Keys for preferences
-    private static final String KEY_LANGUAGE = "language";
     private static final String KEY_THEME = "theme";
     private static final String KEY_WEATHER_UNIT = "weather_unit";
-    private static final String KEY_DEFAULT_CULTIVAR = "default_cultivar";
-    private static final String KEY_MEASUREMENT_UNIT = "measurement_unit";
     private static final String KEY_DATE_FORMAT = "date_format";
     private static final String KEY_NOTIFICATION_SOUND = "notification_sound";
     private static final String KEY_NOTIFICATION_HOUR = "notification_hour";
@@ -30,19 +29,12 @@ public final class SettingsPreferences {
     private static final String KEY_QUIET_HOURS_END_MINUTE = "quiet_hours_end_minute";
     
     // Default values
-    public static final String LANGUAGE_ENGLISH = "en";
-    public static final String LANGUAGE_FILIPINO = "fil";
-    
     public static final String THEME_LIGHT = "light";
     public static final String THEME_DARK = "dark";
     public static final String THEME_SYSTEM = "system";
     
     public static final String WEATHER_UNIT_CELSIUS = "celsius";
     public static final String WEATHER_UNIT_FAHRENHEIT = "fahrenheit";
-    
-    public static final String MEASUREMENT_UNIT_METRIC = "metric";
-    public static final String MEASUREMENT_UNIT_IMPERIAL = "imperial";
-    public static final String MEASUREMENT_UNIT_HECTARE = "hectare";
     
     public static final String DATE_FORMAT_DDMMYYYY = "dd/MM/yyyy";
     public static final String DATE_FORMAT_MMDDYYYY = "MM/dd/yyyy";
@@ -55,22 +47,21 @@ public final class SettingsPreferences {
         return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
     }
     
-    // Language
-    public static String getLanguage(Context context) {
-        return prefs(context).getString(KEY_LANGUAGE, LANGUAGE_ENGLISH);
-    }
-    
-    public static void setLanguage(Context context, String language) {
-        prefs(context).edit().putString(KEY_LANGUAGE, language).apply();
-    }
-    
     // Theme
     public static String getTheme(Context context) {
-        return prefs(context).getString(KEY_THEME, THEME_SYSTEM);
+        return prefs(context).getString(KEY_THEME, THEME_LIGHT);
     }
     
     public static void setTheme(Context context, String theme) {
         prefs(context).edit().putString(KEY_THEME, theme).apply();
+    }
+
+    public static void applyNightMode(Context context) {
+        String theme = getTheme(context);
+        int mode = THEME_DARK.equals(theme) ? AppCompatDelegate.MODE_NIGHT_YES
+                 : THEME_LIGHT.equals(theme) ? AppCompatDelegate.MODE_NIGHT_NO
+                 : AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM;
+        AppCompatDelegate.setDefaultNightMode(mode);
     }
     
     // Weather Unit
@@ -80,24 +71,6 @@ public final class SettingsPreferences {
     
     public static void setWeatherUnit(Context context, String unit) {
         prefs(context).edit().putString(KEY_WEATHER_UNIT, unit).apply();
-    }
-    
-    // Default Cultivar
-    public static String getDefaultCultivar(Context context) {
-        return prefs(context).getString(KEY_DEFAULT_CULTIVAR, "");
-    }
-    
-    public static void setDefaultCultivar(Context context, String cultivar) {
-        prefs(context).edit().putString(KEY_DEFAULT_CULTIVAR, cultivar).apply();
-    }
-    
-    // Measurement Unit
-    public static String getMeasurementUnit(Context context) {
-        return prefs(context).getString(KEY_MEASUREMENT_UNIT, MEASUREMENT_UNIT_METRIC);
-    }
-    
-    public static void setMeasurementUnit(Context context, String unit) {
-        prefs(context).edit().putString(KEY_MEASUREMENT_UNIT, unit).apply();
     }
     
     // Date Format

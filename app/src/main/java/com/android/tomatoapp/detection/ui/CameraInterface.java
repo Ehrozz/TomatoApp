@@ -73,6 +73,7 @@ import com.android.tomatoapp.workprogram.data.WorkProgramRepository;
 import com.google.common.util.concurrent.ListenableFuture;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
+import com.google.firebase.database.FirebaseDatabase;
 
 import org.tensorflow.lite.Interpreter;
 
@@ -91,6 +92,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -392,6 +394,15 @@ public class CameraInterface extends BaseBottomNavActivity {
         setupPhaseSpinner();
         setupCultivarSpinner();
         loadCultivarOptions();
+        // Already chose a program before camera — don't ask again via spinner.
+        if (!TextUtils.isEmpty(linkedProgramId) && cultivarSpinner != null) {
+            cultivarSpinner.setEnabled(false);
+            cultivarSpinner.setClickable(false);
+            if (linkedPhase > 0 && phaseSpinner != null) {
+                phaseSpinner.setEnabled(false);
+                phaseSpinner.setClickable(false);
+            }
+        }
         
         // Capture button (now MaterialCardView)
         captureButton = findViewById(R.id.captureBtn);
@@ -1612,6 +1623,7 @@ public class CameraInterface extends BaseBottomNavActivity {
         }
         intent.putExtra("detectionCultivar", selectedCultivarLabel);
         intent.putExtra("detectionPhase", selectedPhase);
+        // Keep Camera under Results so back returns here for another scan.
         startActivity(intent);
     }
 
@@ -1714,6 +1726,7 @@ public class CameraInterface extends BaseBottomNavActivity {
             notesBuilder.append(getString(R.string.monitor_detection_auto_note));
         }
 
+        String imageUriString = imageUri != null ? imageUri.toString() : null;
         PlantMonitoringEntity entity = new PlantMonitoringEntity(
                 entryId,
                 currentUser.getUid(),
@@ -1725,12 +1738,51 @@ public class CameraInterface extends BaseBottomNavActivity {
                 warnings,
                 notesBuilder.toString(),
                 entryId,
-                imageUri != null ? imageUri.toString() : null
+                imageUriString
         );
         plantMonitoringRepository.saveEntry(entity);
+        persistDetectionLog(currentUser.getUid(), linkedProgramId, entryId,
+                shortDescription, accuracy, imageUriString);
         runOnUiThread(() ->
                 Toast.makeText(this, R.string.monitor_detection_saved_to_program, Toast.LENGTH_SHORT).show()
         );
+    }
+
+    private void persistDetectionLog(String userId,
+                                     String programId,
+                                     String detectionId,
+                                     String label,
+                                     String accuracy,
+                                     String imageUriString) {
+        if (TextUtils.isEmpty(userId) || TextUtils.isEmpty(programId) || TextUtils.isEmpty(detectionId)) {
+            return;
+        }
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("timestamp", scanTimestamp());
+        payload.put("label", label != null ? label : getString(R.string.scan_section));
+        payload.put("confidence", parseConfidencePercent(accuracy));
+        if (!TextUtils.isEmpty(imageUriString)) {
+            payload.put("imageUri", imageUriString);
+        }
+        FirebaseDatabase.getInstance()
+                .getReference("users")
+                .child(userId)
+                .child("detectionLogs")
+                .child(programId)
+                .child(detectionId)
+                .setValue(payload);
+    }
+
+    private static double parseConfidencePercent(String accuracy) {
+        if (accuracy == null || accuracy.isEmpty()) {
+            return 0d;
+        }
+        try {
+            String cleaned = accuracy.replace("%", "").trim();
+            return Double.parseDouble(cleaned);
+        } catch (NumberFormatException ignored) {
+            return 0d;
+        }
     }
 
     private MappedByteBuffer loadModelFile(String modelName) throws IOException {
@@ -1969,12 +2021,6 @@ public class CameraInterface extends BaseBottomNavActivity {
                 ((com.google.android.material.card.MaterialCardView) connectivityBadge)
                         .setCardBackgroundColor(0xCC6B7280); // muted grey semi-transparent
         }
-    }
-
-    @Override
-    public boolean onSupportNavigateUp() {
-        finish();
-        return true;
     }
 
     @Override

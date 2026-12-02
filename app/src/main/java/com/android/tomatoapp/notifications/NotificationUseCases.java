@@ -4,8 +4,6 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 
-import androidx.core.app.TaskStackBuilder;
-
 import com.android.tomatoapp.common.managers.AppNotificationManager;
 import com.android.tomatoapp.detection.ui.DetectionResults;
 
@@ -45,8 +43,7 @@ public final class NotificationUseCases {
         target.putExtra("detectionCultivar", cultivar);
         target.putExtra("detectionPhase", phase);
 
-        PendingIntent pi = TaskStackBuilder.create(context)
-                .addNextIntentWithParentStack(target)
+        PendingIntent pi = com.android.tomatoapp.core.ui.NavigationHelper.stackWithMain(context, target)
                 .getPendingIntent(
                         (int) System.currentTimeMillis(),
                         PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE

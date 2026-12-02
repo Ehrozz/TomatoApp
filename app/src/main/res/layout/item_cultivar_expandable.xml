@@ -8,7 +8,7 @@
     android:layout_marginBottom="12dp"
     app:cardCornerRadius="16dp"
     app:cardElevation="6dp"
-    app:cardBackgroundColor="@color/white"
+    app:cardBackgroundColor="@color/surface"
     android:foreground="?attr/selectableItemBackground"
     android:clickable="true"
     android:focusable="true">
@@ -83,7 +83,7 @@
                 android:layout_marginEnd="6dp"
                 app:cardCornerRadius="12dp"
                 app:cardElevation="2dp"
-                app:cardBackgroundColor="#F5F5F5"
+                app:cardBackgroundColor="@color/surface_variant"
                 app:strokeWidth="0dp">
 
                 <LinearLayout
@@ -126,7 +126,7 @@
                 android:layout_marginEnd="6dp"
                 app:cardCornerRadius="12dp"
                 app:cardElevation="2dp"
-                app:cardBackgroundColor="#E8F5E9"
+                app:cardBackgroundColor="@color/green_light"
                 app:strokeWidth="0dp">
 
                 <LinearLayout
@@ -156,7 +156,7 @@
                         android:text="₱0"
                         android:textSize="15sp"
                         android:textStyle="bold"
-                        android:textColor="@color/sidebar_dark_green"
+                        android:textColor="@color/green_text"
                         android:layout_marginTop="2dp" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
@@ -168,7 +168,7 @@
                 android:layout_marginStart="6dp"
                 app:cardCornerRadius="12dp"
                 app:cardElevation="2dp"
-                app:cardBackgroundColor="#FFF3E0"
+                app:cardBackgroundColor="@color/orange_light"
                 app:strokeWidth="0dp">
 
                 <LinearLayout
@@ -198,7 +198,7 @@
                         android:text="₱0"
                         android:textSize="15sp"
                         android:textStyle="bold"
-                        android:textColor="@color/warm_orange"
+                        android:textColor="@color/orange_text"
                         android:layout_marginTop="2dp" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
@@ -218,7 +218,7 @@
                 android:layout_marginEnd="6dp"
                 app:cardCornerRadius="12dp"
                 app:cardElevation="2dp"
-                app:cardBackgroundColor="#E3F2FD"
+                app:cardBackgroundColor="@color/blue_light"
                 app:strokeWidth="0dp">
 
                 <LinearLayout
@@ -248,7 +248,7 @@
                         android:text="0%"
                         android:textSize="15sp"
                         android:textStyle="bold"
-                        android:textColor="@color/scan_blue"
+                        android:textColor="@color/text"
                         android:layout_marginTop="2dp" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
@@ -260,7 +260,7 @@
                 android:layout_marginStart="6dp"
                 app:cardCornerRadius="12dp"
                 app:cardElevation="2dp"
-                app:cardBackgroundColor="#F3E5F5"
+                app:cardBackgroundColor="@color/purple_light"
                 app:strokeWidth="0dp">
 
                 <LinearLayout
@@ -290,7 +290,7 @@
                         android:text="₱0"
                         android:textSize="15sp"
                         android:textStyle="bold"
-                        android:textColor="#9C27B0"
+                        android:textColor="@color/purple_text"
                         android:layout_marginTop="2dp" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>

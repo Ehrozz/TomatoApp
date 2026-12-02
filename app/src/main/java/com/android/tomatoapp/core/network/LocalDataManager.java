@@ -409,11 +409,12 @@ public class LocalDataManager {
         });
     }
 
-    // Sync Detection History from SharedPreferences and Firebase
+    // Sync Detection History: claim legacy prefs once for this user, then load that user's prefs into Room.
     public void syncDetectionHistoryFromFirebase(Context context, String userId) {
         executorService.execute(() -> {
             try {
-                // First, migrate from SharedPreferences
+                DetectionHistoryManager.migrateLegacyPrefsIfNeeded(context, userId);
+
                 ArrayList<JSONObject> historyList = DetectionHistoryManager.getPrefsHistory(context);
                 for (JSONObject entry : historyList) {
                     try {
@@ -443,7 +444,8 @@ public class LocalDataManager {
                         Log.e(TAG, "Error migrating detection history entry", e);
                     }
                 }
-                Log.d(TAG, "Migrated " + historyList.size() + " detection history entries");
+                Log.d(TAG, "Synced " + historyList.size()
+                        + " detection history prefs entries for user " + userId);
             } catch (Exception e) {
                 Log.e(TAG, "Error syncing detection history", e);
             }
@@ -545,11 +547,11 @@ public class LocalDataManager {
             try {
                 SettingsEntity entity = new SettingsEntity(
                         userId,
-                        SettingsPreferences.getLanguage(context),
+                        null,
                         SettingsPreferences.getTheme(context),
-                        SettingsPreferences.getDefaultCultivar(context),
+                        null,
                         SettingsPreferences.getWeatherUnit(context),
-                        SettingsPreferences.getMeasurementUnit(context),
+                        null,
                         SettingsPreferences.getDateFormat(context),
                         NotificationPreferences.areTaskNotificationsEnabled(context),
                         NotificationPreferences.areMonitoringNotificationsEnabled(context),
@@ -853,11 +855,8 @@ public class LocalDataManager {
                 );
                 database.settingsDao().insert(settings);
 
-                if (settings.language != null) SettingsPreferences.setLanguage(context, settings.language);
                 if (settings.theme != null) SettingsPreferences.setTheme(context, settings.theme);
-                if (settings.defaultCultivar != null) SettingsPreferences.setDefaultCultivar(context, settings.defaultCultivar);
                 if (settings.weatherUnit != null) SettingsPreferences.setWeatherUnit(context, settings.weatherUnit);
-                if (settings.measurementUnit != null) SettingsPreferences.setMeasurementUnit(context, settings.measurementUnit);
                 if (settings.dateFormat != null) SettingsPreferences.setDateFormat(context, settings.dateFormat);
                 if (settings.notificationSound != null) SettingsPreferences.setNotificationSound(context, settings.notificationSound);
                 if (settings.notificationTime != null && settings.notificationTime.contains(":")) {

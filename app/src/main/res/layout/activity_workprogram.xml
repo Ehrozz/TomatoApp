@@ -126,7 +126,7 @@
                     android:layout_marginBottom="20dp"
                     app:cardCornerRadius="24dp"
                     app:cardElevation="2dp"
-                    app:cardBackgroundColor="@color/white"
+                    app:cardBackgroundColor="@color/surface"
                     app:strokeWidth="0dp"
                     android:visibility="gone">
 
@@ -422,14 +422,14 @@
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
                                         android:text="0"
-                                        android:textColor="@color/sidebar_dark_green"
+                                        android:textColor="@color/green_text"
                                         android:textSize="18sp"
                                         android:textStyle="bold" />
                                     <TextView
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
                                         android:text="✅ Done"
-                                        android:textColor="@color/sidebar_dark_green"
+                                        android:textColor="@color/green_text"
                                         android:textSize="11sp" />
                                 </LinearLayout>
 
@@ -447,14 +447,14 @@
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
                                         android:text="0"
-                                        android:textColor="@color/red_dark"
+                                        android:textColor="@color/text"
                                         android:textSize="18sp"
                                         android:textStyle="bold" />
                                     <TextView
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
                                         android:text="⚠️ Missed"
-                                        android:textColor="@color/red_dark"
+                                        android:textColor="@color/text"
                                         android:textSize="11sp" />
                                 </LinearLayout>
 
@@ -471,14 +471,14 @@
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
                                         android:text="0"
-                                        android:textColor="@color/orange"
+                                        android:textColor="@color/orange_text"
                                         android:textSize="18sp"
                                         android:textStyle="bold" />
                                     <TextView
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
                                         android:text="⏭️ Skipped"
-                                        android:textColor="@color/orange"
+                                        android:textColor="@color/orange_text"
                                         android:textSize="11sp" />
                                 </LinearLayout>
                             </LinearLayout>
@@ -502,7 +502,7 @@
                     android:layout_width="match_parent" 
                     android:layout_height="wrap_content" 
                     android:layout_marginBottom="20dp" 
-                    app:cardBackgroundColor="@color/white" 
+                    app:cardBackgroundColor="@color/surface" 
                     app:cardCornerRadius="24dp"
                     app:cardElevation="2dp"
                     app:strokeWidth="0dp">
@@ -527,11 +527,11 @@
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginBottom="12dp"
-                            android:background="#FFF3E0"
+                            android:background="@color/orange_light"
                             android:clickable="true"
                             android:focusable="true"
                             android:padding="12dp"
-                            android:textColor="@color/red_dark"
+                            android:textColor="@color/text"
                             android:textSize="14sp"
                             android:visibility="gone" />
                         
@@ -629,7 +629,7 @@
                     android:layout_marginBottom="20dp"
                     app:cardCornerRadius="24dp"
                     app:cardElevation="2dp"
-                    app:cardBackgroundColor="@color/white"
+                    app:cardBackgroundColor="@color/surface"
                     app:strokeWidth="0dp">
 
                     <LinearLayout

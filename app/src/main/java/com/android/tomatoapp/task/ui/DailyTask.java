@@ -47,7 +47,6 @@ import java.util.List;
 import java.util.Locale;
 
 import com.android.tomatoapp.R;
-import com.android.tomatoapp.auth.ui.Login;
 import com.android.tomatoapp.common.utils.CultivarImageHelper;
 import com.android.tomatoapp.core.network.LocalDataManager;
 import com.android.tomatoapp.workprogram.data.WorkProgramEntity;
@@ -88,6 +87,8 @@ public class DailyTask extends BaseBottomNavActivity {
     private int dayNumber;
     private int maturityDays;
     private String seedsConfirmedDate;
+    /** Blocks seed prompt until Daily Tasks module tip finishes (or is skipped as already seen). */
+    private boolean suppressSeedPromptUntilTutorialDone;
     private String sowingDate;
     private String transplantDate;
     private boolean programHasPlantCount;
@@ -224,8 +225,7 @@ public class DailyTask extends BaseBottomNavActivity {
         FirebaseUser currentUser = FirebaseAuth.getInstance().getCurrentUser();
         if (currentUser == null) {
             Toast.makeText(this, "Please log in to continue", Toast.LENGTH_SHORT).show();
-            startActivity(new Intent(this, Login.class));
-            finish();
+            com.android.tomatoapp.core.ui.NavigationHelper.openLoginClearingTask(this);
             return;
         }
         
@@ -260,6 +260,20 @@ public class DailyTask extends BaseBottomNavActivity {
         showProgramInsights();
         setupBottomNavigation();
         loadProgramState(currentUser);
+        suppressSeedPromptUntilTutorialDone =
+                com.android.tomatoapp.common.managers.TutorialManager.shouldShowModuleTip(
+                        this,
+                        currentUser.getUid(),
+                        com.android.tomatoapp.common.managers.TutorialManager.Module.DAILY_TASKS);
+        com.android.tomatoapp.common.ui.tutorial.ModuleSpotlightTutorial.maybeStart(
+                this,
+                com.android.tomatoapp.common.managers.TutorialManager.Module.DAILY_TASKS,
+                () -> {
+                    suppressSeedPromptUntilTutorialDone = false;
+                    if (!isFinishing() && !maybeAskAboutSeeds()) {
+                        maybeAskPhaseSurvey();
+                    }
+                });
     }
 
     @Override
@@ -620,20 +634,20 @@ public class DailyTask extends BaseBottomNavActivity {
             android.widget.RadioButton button = new android.widget.RadioButton(this);
             button.setId(View.generateViewId());
             button.setText(reason);
-            button.setTextColor(android.graphics.Color.BLACK);
+            button.setTextColor(ContextCompat.getColor(this, R.color.text));
             reasons.addView(button);
         }
         layout.addView(reasons);
 
         final TextView rainHint = new TextView(this);
-        rainHint.setTextColor(android.graphics.Color.BLACK);
+        rainHint.setTextColor(ContextCompat.getColor(this, R.color.text));
         rainHint.setVisibility(View.GONE);
         rainHint.setPadding(0, pad / 2, 0, 0);
         layout.addView(rainHint);
 
         final EditText noteInput = new EditText(this);
         noteInput.setHint("Note (optional)");
-        noteInput.setTextColor(android.graphics.Color.BLACK);
+        noteInput.setTextColor(ContextCompat.getColor(this, R.color.text));
         noteInput.setVisibility(View.GONE);
         layout.addView(noteInput);
         reasons.setOnCheckedChangeListener((group, checkedId) -> {
@@ -918,6 +932,7 @@ public class DailyTask extends BaseBottomNavActivity {
     }
 
     private boolean maybeAskAboutSeeds() {
+        if (suppressSeedPromptUntilTutorialDone) return false;
         if (previewMode || !isSeedPromptDate() || isNewProgram || programId == null) return false;
         new AlertDialog.Builder(this)
                 .setTitle("Do you already have seeds?")
@@ -929,6 +944,7 @@ public class DailyTask extends BaseBottomNavActivity {
     }
 
     private void maybeAskPhaseSurvey() {
+        if (suppressSeedPromptUntilTutorialDone) return;
         if (previewMode) return;
         if (isNewProgram || isFinishing() || isDestroyed()) return;
         if (programId == null || programId.isEmpty() || date == null) return;
@@ -1178,7 +1194,7 @@ public class DailyTask extends BaseBottomNavActivity {
 
         EditText input = new EditText(this);
         input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-        input.setTextColor(android.graphics.Color.BLACK);
+        input.setTextColor(ContextCompat.getColor(this, R.color.text));
 
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle("How many plants did you transplant?")

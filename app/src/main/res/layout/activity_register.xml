@@ -22,7 +22,7 @@
             android:layout_height="44dp"
             app:cardCornerRadius="12dp"
             app:cardElevation="4dp"
-            app:cardBackgroundColor="@color/white"
+            app:cardBackgroundColor="@color/surface"
             android:layout_marginBottom="16dp">
             <ImageView
                 android:layout_width="match_parent"
@@ -140,7 +140,7 @@
                     android:layout_height="50dp"
                     android:background="@drawable/bg_pill_input"
                     android:hint="farmer@example.com"
-                    android:textColor="@android:color/black"
+                    android:textColor="@color/text"
                     android:textColorHint="@color/muted"
                     android:paddingStart="18dp"
                     android:paddingEnd="18dp"
@@ -161,7 +161,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     app:endIconMode="password_toggle"
-                    app:endIconTint="@android:color/black"
+                    app:endIconTint="@color/text"
                     android:layout_marginBottom="24dp">
 
                     <com.google.android.material.textfield.TextInputEditText
@@ -169,7 +169,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="50dp"
                         android:background="@drawable/bg_pill_input"
-                        android:textColor="@android:color/black"
+                        android:textColor="@color/text"
                         android:textColorHint="@color/muted"
                         android:gravity="center_vertical"
                         android:paddingStart="18dp"

@@ -8,7 +8,7 @@
     android:layout_marginBottom="16dp"
     app:cardCornerRadius="16dp"
     app:cardElevation="6dp"
-    app:cardBackgroundColor="@color/white">
+    app:cardBackgroundColor="@color/surface">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -23,7 +23,7 @@
             android:layout_marginBottom="16dp"
             app:cardCornerRadius="12dp"
             app:cardElevation="2dp"
-            app:cardBackgroundColor="#E3F2FD"
+            app:cardBackgroundColor="@color/blue_light"
             app:strokeWidth="0dp">
 
             <LinearLayout
@@ -76,7 +76,7 @@
                     android:layout_marginEnd="6dp"
                     app:cardCornerRadius="10dp"
                     app:cardElevation="2dp"
-                    app:cardBackgroundColor="#F5F5F5"
+                    app:cardBackgroundColor="@color/surface_variant"
                     app:strokeWidth="0dp">
 
                     <LinearLayout
@@ -111,7 +111,7 @@
                     android:layout_marginStart="6dp"
                     app:cardCornerRadius="10dp"
                     app:cardElevation="2dp"
-                    app:cardBackgroundColor="#FFF3E0"
+                    app:cardBackgroundColor="@color/orange_light"
                     app:strokeWidth="0dp">
 
                     <LinearLayout
@@ -135,7 +135,7 @@
                             android:text="YYYY-MM-DD"
                             android:textSize="14sp"
                             android:textStyle="bold"
-                            android:textColor="@color/warm_orange" />
+                            android:textColor="@color/orange_text" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
             </LinearLayout>
@@ -151,7 +151,7 @@
                     android:layout_height="wrap_content"
                     app:cardCornerRadius="10dp"
                     app:cardElevation="2dp"
-                    app:cardBackgroundColor="#E8F5E9"
+                    app:cardBackgroundColor="@color/green_light"
                     app:strokeWidth="0dp">
 
                     <LinearLayout
@@ -175,7 +175,7 @@
                             android:text="N/A"
                             android:textSize="14sp"
                             android:textStyle="bold"
-                            android:textColor="@color/sidebar_dark_green" />
+                            android:textColor="@color/green_text" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
             </LinearLayout>
@@ -205,7 +205,7 @@
                 android:layout_marginBottom="8dp"
                 app:cardCornerRadius="12dp"
                 app:cardElevation="3dp"
-                app:cardBackgroundColor="#E8F5E9"
+                app:cardBackgroundColor="@color/green_light"
                 app:strokeWidth="0dp">
 
                 <LinearLayout
@@ -219,7 +219,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="💵 Income"
+                        android:text="💵 Projected Income"
                         android:textSize="14sp"
                         android:textStyle="bold"
                         android:textColor="@color/text_primary" />
@@ -231,7 +231,7 @@
                         android:text="₱0.00"
                         android:textSize="16sp"
                         android:textStyle="bold"
-                        android:textColor="@color/sidebar_dark_green" />
+                        android:textColor="@color/green_text" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
@@ -242,7 +242,7 @@
                 android:layout_marginBottom="8dp"
                 app:cardCornerRadius="12dp"
                 app:cardElevation="3dp"
-                app:cardBackgroundColor="#FFF3E0"
+                app:cardBackgroundColor="@color/orange_light"
                 app:strokeWidth="0dp">
 
                 <LinearLayout
@@ -256,7 +256,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="💸 Expenses"
+                        android:text="💸 Projected Expenses"
                         android:textSize="14sp"
                         android:textStyle="bold"
                         android:textColor="@color/text_primary" />
@@ -268,7 +268,7 @@
                         android:text="₱0.00"
                         android:textSize="16sp"
                         android:textStyle="bold"
-                        android:textColor="@color/chart_orange" />
+                        android:textColor="@color/orange_text" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
@@ -292,7 +292,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="💰 Net Profit"
+                        android:text="💰 Projected Net Income"
                         android:textSize="16sp"
                         android:textStyle="bold"
                         android:textColor="@color/white" />

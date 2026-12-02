@@ -40,7 +40,7 @@ public final class LeafDecision {
         float top = probabilities[first];
         float next = probabilities[second];
         if (isNotTomato(rawTop)) {
-            return Result.rejected("NOT_TOMATO", "Not a Tomato",
+            return Result.rejected("NOT_TOMATO", "Not a Tomato Leaf",
                     "Not a tomato leaf. Frame one leaf.",
                     topLabel, secondLabel, top, next);
         }
@@ -58,10 +58,10 @@ public final class LeafDecision {
         boolean healthy = "Healthy Tomato Leaf".equals(lookupKey);
         String type = healthy ? "HEALTHY" : "DISEASE";
         String notificationTitle = healthy
-                ? "Healthy Tomato"
+                ? "Healthy Tomato Leaf"
                 : "Possible " + shortName(lookupKey) + " (infectious)";
         String notificationMessage = healthy
-                ? "This leaf looks healthy."
+                ? "This tomato leaf looks healthy."
                 : shortName(lookupKey) + " was detected on a leaf.";
         String warning = "";
         if (top < MIN_CONFIDENCE) {

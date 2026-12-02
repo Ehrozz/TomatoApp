@@ -21,6 +21,7 @@ import com.android.tomatoapp.R;
 import com.android.tomatoapp.core.ui.BaseBottomNavActivity;
 import com.android.tomatoapp.detection.ui.DiseaseView;
 import com.google.android.material.card.MaterialCardView;
+import androidx.core.content.ContextCompat;
 
 public class InformationInterface extends BaseBottomNavActivity {
 
@@ -109,7 +110,7 @@ public class InformationInterface extends BaseBottomNavActivity {
             chip.setCardBackgroundColor(getResources().getColor(R.color.warm_orange, getTheme()));
             chip.setStrokeWidth(0);
         } else {
-            chip.setCardBackgroundColor(getResources().getColor(R.color.white, getTheme()));
+            chip.setCardBackgroundColor(ContextCompat.getColor(this, R.color.surface));
             chip.setStrokeWidth(1);
         }
     }

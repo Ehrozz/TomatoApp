@@ -62,11 +62,11 @@ public class AnalyticsPdfExporter {
         // Add charts if requested
         if (includeCharts) {
             if (barChart != null) {
-                addChartToPdf(document, barChart, "Income vs Expenses Comparison", pageNumber + 1);
+                addChartToPdf(document, barChart, "Projected Income vs Expenses Comparison", pageNumber + 1);
                 pageNumber++;
             }
             if (lineChart != null) {
-                addChartToPdf(document, lineChart, "Profit Trend", pageNumber + 1);
+                addChartToPdf(document, lineChart, "Projected Net Income Trend", pageNumber + 1);
                 pageNumber++;
             }
         }
@@ -192,6 +192,9 @@ public class AnalyticsPdfExporter {
 
     private static String[] diseaseCells(DiseaseExportGroup.Row row, boolean showRipeness) {
         String confidence = confidenceNumber(row.confidence);
+        // Healthy scans leave contagious/severity blank.
+        String contagious = blankIfMissing(row.contagious);
+        String severity = blankIfMissing(row.severity);
         if (showRipeness) {
             return new String[] {
                     row.isoDate,
@@ -200,8 +203,8 @@ public class AnalyticsPdfExporter {
                     row.disease,
                     row.status,
                     row.ripeness,
-                    row.contagious,
-                    row.severity,
+                    contagious,
+                    severity,
                     confidence
             };
         }
@@ -211,22 +214,26 @@ public class AnalyticsPdfExporter {
                 row.scanType,
                 row.disease,
                 row.status,
-                row.contagious,
-                row.severity,
+                contagious,
+                severity,
                 confidence
         };
+    }
+
+    private static String blankIfMissing(String value) {
+        return value == null ? "" : value;
     }
 
     private static final int DISEASE_PAGE_WIDTH = 842;
     private static final int DISEASE_PAGE_HEIGHT = 595;
     private static final int DISEASE_MARGIN = 36;
     private static final String READING_BOX =
-            "How to read this report. Status: Healthy = no problem found. Disease = "
-                    + "infectious disease (contagious). Disorder = non-contagious physiological problem "
-                    + "(Fruit Cracking, Blossom End Rot, Sun Scald). Rotten = fruit decay. "
-                    + "Unconfirmed / Uncertain = the model could not confirm the condition. "
-                    + "Confidence (%): Condition = the condition model's score for that finding; "
-                    + "Overall = the score saved with the scan. Ripeness is reported separately. "
+            "How to read this report. Status: Healthy = no problem found (contagious and severity "
+                    + "are left blank). Disease = infectious disease (contagious). Disorder = "
+                    + "non-contagious physiological problem (Fruit Cracking, Blossom End Rot, Sun Scald). "
+                    + "Rotten = fruit decay. Unconfirmed / Uncertain = the model could not confirm "
+                    + "the condition. Confidence (%): Condition = the condition model's score for that "
+                    + "finding; Overall = the score saved with the scan. Ripeness is reported separately. "
                     + "Infected counts Disease only.";
 
     private static final class DiseasePdf {
@@ -445,8 +452,9 @@ public class AnalyticsPdfExporter {
             section("Summary");
             beginTable(
                     new String[] {"Cultivar / Variety", "Area (ha / m²)", "No. of Plants Planted",
-                            "Start Date", "Income (₱)", "Expenses (₱)", "Profit (₱)"},
-                    new float[] {140, 130, 90, 90, 105, 105, 105},
+                            "Start Date", "Projected Income (₱)", "Projected Expenses (₱)",
+                            "Projected Net Income (₱)"},
+                    new float[] {130, 120, 80, 85, 100, 100, 110},
                     new int[] {ALIGN_LEFT, ALIGN_LEFT, ALIGN_RIGHT, ALIGN_LEFT,
                             ALIGN_RIGHT, ALIGN_RIGHT, ALIGN_RIGHT});
             double areaTotal = 0;
@@ -463,12 +471,13 @@ public class AnalyticsPdfExporter {
                 String expenseCell;
                 String profitCell;
                 if (finance.hasProfit()) {
-                    incomeTotal += finance.income;
-                    expenseTotal += finance.expensesUsed;
-                    profitTotal += finance.profit;
-                    incomeCell = peso(finance.income);
-                    expenseCell = peso(finance.expensesUsed);
-                    profitCell = peso(finance.profit);
+                    double projectedNet = program.projectedIncome - program.projectedExpenses;
+                    incomeTotal += program.projectedIncome;
+                    expenseTotal += program.projectedExpenses;
+                    profitTotal += projectedNet;
+                    incomeCell = peso(program.projectedIncome);
+                    expenseCell = peso(program.projectedExpenses);
+                    profitCell = peso(projectedNet);
                 } else {
                     incomeCell = "Not saved";
                     expenseCell = "Not saved";
@@ -489,40 +498,26 @@ public class AnalyticsPdfExporter {
                     "",
                     peso(incomeTotal), peso(expenseTotal), peso(profitTotal)
             }, boldPaint);
-            wrapped("Income = projected income from the Calculator. Expenses = the higher of planned and "
-                    + "logged expenses. Profit = Income - Expenses. Money totals count saved programs only ("
-                    + saved + " of " + total + ").");
+            wrapped("Projected Income and Projected Expenses come from the Finance Calculator save. "
+                    + "Projected Net Income = Projected Income - Projected Expenses (same as Finance). "
+                    + "Money totals count saved programs only (" + saved + " of " + total + ").");
 
             section("Work programs");
             beginTable(
                     new String[] {"Work Program (Cultivar)", "Plants Planted", "Estimated Yield (kg)",
-                            "Estimated Harvest Date", "Cost per kg (₱/kg)"},
-                    new float[] {250, 100, 120, 140, 120},
-                    new int[] {ALIGN_LEFT, ALIGN_RIGHT, ALIGN_RIGHT, ALIGN_LEFT, ALIGN_RIGHT});
-            boolean footnoteActual = false;
-            boolean footnoteNoExpenses = false;
+                            "Estimated Harvest Date"},
+                    new float[] {280, 120, 140, 160},
+                    new int[] {ALIGN_LEFT, ALIGN_RIGHT, ALIGN_RIGHT, ALIGN_LEFT});
             for (WorkProgramEntity program : programs) {
                 if (program == null) continue;
-                FinanceSummary finance = FinanceSummary.of(program);
-                String cost = "n/a";
-                if (finance.saved && finance.expensesUsed == 0) {
-                    footnoteNoExpenses = true;
-                } else if (FinanceSummary.available(finance.costPerKg)) {
-                    boolean actual = "Actual".equals(finance.yieldBasis);
-                    cost = peso(finance.costPerKg) + (actual ? " *" : "");
-                    if (actual) footnoteActual = true;
-                }
                 row(new String[] {
                         programLabel(program),
                         String.format(Locale.US, "%,d", program.plantCount),
                         program.estimatedYieldKg > 0
                                 ? String.format(Locale.US, "%,.2f", program.estimatedYieldKg) : "n/a",
-                        day(program.estimatedHarvestDate),
-                        cost
+                        day(program.estimatedHarvestDate)
                 }, textPaint);
             }
-            if (footnoteActual) wrapped("* based on the recorded actual harvest yield");
-            if (footnoteNoExpenses) wrapped("Cost per kg shows n/a until expenses are recorded.");
 
             section("Assumptions behind the estimates");
             beginTable(
@@ -549,12 +544,11 @@ public class AnalyticsPdfExporter {
             wrapped("Estimated yield (kg) = plants × fruits per plant × fruit weight (g) ÷ 1000 × (1 - loss%)");
 
             section("Definitions and units");
-            wrapped("Cost per kg (PHP/kg) is the expenses used divided by the yield used.");
             wrapped("Yield per hectare (kg/ha) is the yield used divided by the planted area.");
-            wrapped("Profit (PHP) is projected income minus the expenses used, and it is available only for a program saved to Analytics.");
+            wrapped("Projected Net Income (PHP) is projected income minus projected expenses from the Finance Calculator, and it is available only for a program saved to Analytics.");
             wrapped("The expenses basis is Planned when planned expenses are at least the expenses logged to date, and Logged (over plan) when logged expenses are higher.");
             wrapped("Estimated yield uses the Calculator formula, and actual yield is the recorded harvest; the actual harvest is the yield used when it is greater than zero.");
-            wrapped("Income stays the projected figure until the program is saved again in the Calculator.");
+            wrapped("Projected income and expenses stay the Calculator figures until the program is saved again in Finance.");
 
             document.finishPage(page);
         }

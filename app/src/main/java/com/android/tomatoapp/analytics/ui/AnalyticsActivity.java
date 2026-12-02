@@ -68,6 +68,7 @@ import java.util.Map;
 import java.util.Set;
 
 import org.json.JSONObject;
+import androidx.core.content.ContextCompat;
 
 /**
  * Analytics screen showing cultivar productivity in table and chart form.
@@ -120,6 +121,8 @@ public class AnalyticsActivity extends BaseBottomNavActivity {
         if (getSupportActionBar() != null) {
             getSupportActionBar().setTitle("Cultivar Analytics");
         }
+        com.android.tomatoapp.common.ui.tutorial.ModuleSpotlightTutorial.maybeStart(
+                this, com.android.tomatoapp.common.managers.TutorialManager.Module.ANALYTICS);
 
         repository = new WorkProgramRepository(this);
         analyticsManager = new AnalyticsManager();
@@ -225,8 +228,8 @@ public class AnalyticsActivity extends BaseBottomNavActivity {
             public View getView(int position, View convertView, android.view.ViewGroup parent) {
                 View view = super.getView(position, convertView, parent);
                 TextView tv = (TextView) view;
-                tv.setTextColor(android.graphics.Color.BLACK);
-                view.setBackgroundColor(android.graphics.Color.WHITE);
+                tv.setTextColor(ContextCompat.getColor(getContext(), R.color.text));
+                view.setBackgroundColor(ContextCompat.getColor(getContext(), R.color.surface));
                 return view;
             }
 
@@ -234,8 +237,8 @@ public class AnalyticsActivity extends BaseBottomNavActivity {
             public View getDropDownView(int position, View convertView, android.view.ViewGroup parent) {
                 View view = super.getDropDownView(position, convertView, parent);
                 TextView tv = (TextView) view;
-                tv.setTextColor(android.graphics.Color.BLACK);
-                view.setBackgroundColor(android.graphics.Color.WHITE);
+                tv.setTextColor(ContextCompat.getColor(getContext(), R.color.text));
+                view.setBackgroundColor(ContextCompat.getColor(getContext(), R.color.surface));
                 return view;
             }
         };
@@ -245,7 +248,7 @@ public class AnalyticsActivity extends BaseBottomNavActivity {
             @Override
             public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
                 if (view instanceof TextView) {
-                    ((TextView) view).setTextColor(android.graphics.Color.BLACK);
+                    ((TextView) view).setTextColor(ContextCompat.getColor(AnalyticsActivity.this, R.color.text));
                 }
                 if (diseaseTab) {
                     renderDiseaseView();
@@ -349,8 +352,8 @@ public class AnalyticsActivity extends BaseBottomNavActivity {
             public View getView(int position, View convertView, android.view.ViewGroup parent) {
                 View view = super.getView(position, convertView, parent);
                 TextView tv = (TextView) view;
-                tv.setTextColor(android.graphics.Color.BLACK);
-                view.setBackgroundColor(android.graphics.Color.WHITE);
+                tv.setTextColor(ContextCompat.getColor(getContext(), R.color.text));
+                view.setBackgroundColor(ContextCompat.getColor(getContext(), R.color.surface));
                 return view;
             }
 
@@ -358,8 +361,8 @@ public class AnalyticsActivity extends BaseBottomNavActivity {
             public View getDropDownView(int position, View convertView, android.view.ViewGroup parent) {
                 View view = super.getDropDownView(position, convertView, parent);
                 TextView tv = (TextView) view;
-                tv.setTextColor(android.graphics.Color.BLACK);
-                view.setBackgroundColor(android.graphics.Color.WHITE);
+                tv.setTextColor(ContextCompat.getColor(getContext(), R.color.text));
+                view.setBackgroundColor(ContextCompat.getColor(getContext(), R.color.surface));
                 return view;
             }
         };
@@ -369,7 +372,7 @@ public class AnalyticsActivity extends BaseBottomNavActivity {
             @Override
             public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
                 if (view instanceof TextView) {
-                    ((TextView) view).setTextColor(android.graphics.Color.BLACK);
+                    ((TextView) view).setTextColor(ContextCompat.getColor(AnalyticsActivity.this, R.color.text));
                 }
                 String selected = position == 0 ? null : (position == 1 ? "on-season" : "off-season");
                 filterBySeason(selected);
@@ -397,8 +400,8 @@ public class AnalyticsActivity extends BaseBottomNavActivity {
             public View getView(int position, View convertView, android.view.ViewGroup parent) {
                 View view = super.getView(position, convertView, parent);
                 TextView tv = (TextView) view;
-                tv.setTextColor(android.graphics.Color.BLACK);
-                view.setBackgroundColor(android.graphics.Color.WHITE);
+                tv.setTextColor(ContextCompat.getColor(getContext(), R.color.text));
+                view.setBackgroundColor(ContextCompat.getColor(getContext(), R.color.surface));
                 return view;
             }
 
@@ -406,8 +409,8 @@ public class AnalyticsActivity extends BaseBottomNavActivity {
             public View getDropDownView(int position, View convertView, android.view.ViewGroup parent) {
                 View view = super.getDropDownView(position, convertView, parent);
                 TextView tv = (TextView) view;
-                tv.setTextColor(android.graphics.Color.BLACK);
-                view.setBackgroundColor(android.graphics.Color.WHITE);
+                tv.setTextColor(ContextCompat.getColor(getContext(), R.color.text));
+                view.setBackgroundColor(ContextCompat.getColor(getContext(), R.color.surface));
                 return view;
             }
         };
@@ -417,7 +420,7 @@ public class AnalyticsActivity extends BaseBottomNavActivity {
             @Override
             public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
                 if (view instanceof TextView) {
-                    ((TextView) view).setTextColor(android.graphics.Color.BLACK);
+                    ((TextView) view).setTextColor(ContextCompat.getColor(AnalyticsActivity.this, R.color.text));
                 }
                 String selected = position == 0 ? null : cultivars.get(position);
                 filterSummaries(selected);
@@ -501,8 +504,10 @@ public class AnalyticsActivity extends BaseBottomNavActivity {
         double weightedCompletionArea = 0.0;
         for (WorkProgramEntity program : programs) {
             if (program == null) continue;
-            FinanceSummary finance = FinanceSummary.of(program);
-            if (finance.hasProfit()) totalProfit += finance.profit;
+            // Same as Finance Calculator projected net: projectedIncome - projectedExpenses.
+            if (program.projectedIncome > 0) {
+                totalProfit += program.projectedIncome - program.projectedExpenses;
+            }
             if (program.areaSize > 0) {
                 weightedCompletionSum += program.completionRate * program.areaSize;
                 weightedCompletionArea += program.areaSize;
@@ -667,7 +672,7 @@ public class AnalyticsActivity extends BaseBottomNavActivity {
         cardParams.bottomMargin = dp(12);
         card.setLayoutParams(cardParams);
         card.setRadius(dp(14));
-        card.setCardBackgroundColor(Color.WHITE);
+        card.setCardBackgroundColor(ContextCompat.getColor(this, R.color.surface));
         card.setContentPadding(dp(16), dp(16), dp(16), dp(16));
 
         LinearLayout content = new LinearLayout(this);
@@ -940,7 +945,7 @@ public class AnalyticsActivity extends BaseBottomNavActivity {
             index++;
         }
 
-        BarDataSet dataSet = new BarDataSet(entries, "Profit per hectare (₱/ha)");
+        BarDataSet dataSet = new BarDataSet(entries, "Projected net income per hectare (₱/ha)");
         // Use vibrant colors matching the design
         dataSet.setColors(
                 getResources().getColor(R.color.sidebar_dark_green, null),
@@ -1072,10 +1077,13 @@ public class AnalyticsActivity extends BaseBottomNavActivity {
         }
         FinanceSummary finance = FinanceSummary.of(program);
         int muted = card.getContext().getColor(R.color.muted);
+        boolean hasProjected = program.projectedIncome > 0;
+        double projectedNetIncome = program.projectedIncome - program.projectedExpenses;
         if (programSummaryPeek != null) {
-            if (finance.hasProfit()) {
+            if (hasProjected) {
                 programSummaryPeek.setText(String.format(Locale.getDefault(),
-                        "Profit: ₱%,.0f · Completion: %.0f%%", finance.profit, program.completionRate));
+                        "Projected net: ₱%,.0f · Completion: %.0f%%",
+                        projectedNetIncome, program.completionRate));
             } else {
                 programSummaryPeek.setText(String.format(Locale.getDefault(),
                         "Not saved yet · Completion: %.0f%%", program.completionRate));
@@ -1083,21 +1091,27 @@ public class AnalyticsActivity extends BaseBottomNavActivity {
             }
         }
         if (adjustedIncome != null) {
-            if (finance.hasProfit()) {
-                adjustedIncome.setText(String.format(Locale.getDefault(), "₱%,.0f", finance.income));
+            if (hasProjected) {
+                adjustedIncome.setText(String.format(Locale.getDefault(), "₱%,.0f", program.projectedIncome));
             } else {
                 adjustedIncome.setText("Not saved to Analytics yet");
                 adjustedIncome.setTextColor(muted);
             }
         }
         if (adjustedExpenses != null) {
-            adjustedExpenses.setText(String.format(Locale.getDefault(), "₱%,.0f", finance.expensesUsed));
+            if (hasProjected) {
+                adjustedExpenses.setText(String.format(Locale.getDefault(), "₱%,.0f", program.projectedExpenses));
+            } else {
+                adjustedExpenses.setText("—");
+                adjustedExpenses.setTextColor(muted);
+            }
         }
         if (adjustedProfit != null) {
-            if (finance.hasProfit()) {
-                adjustedProfit.setText(String.format(Locale.getDefault(), "Profit: ₱%,.0f", finance.profit));
+            if (hasProjected) {
+                adjustedProfit.setText(String.format(Locale.getDefault(),
+                        "Projected Net Income: ₱%,.0f", projectedNetIncome));
             } else {
-                adjustedProfit.setText("Profit: not available");
+                adjustedProfit.setText("Projected Net Income: not available");
                 adjustedProfit.setTextColor(muted);
             }
         }
@@ -1138,7 +1152,7 @@ public class AnalyticsActivity extends BaseBottomNavActivity {
             if (FinanceSummary.available(finance.yieldPerHa)) {
                 estimatedYieldPerHa.setVisibility(View.VISIBLE);
                 estimatedYieldPerHa.setText(String.format(Locale.getDefault(),
-                        "Yield per hectare: %,.2f kg/ha", finance.yieldPerHa));
+                        "Estimated yield per hectare: %,.2f kg/ha", finance.yieldPerHa));
             } else {
                 estimatedYieldPerHa.setVisibility(View.GONE);
             }
@@ -1153,12 +1167,7 @@ public class AnalyticsActivity extends BaseBottomNavActivity {
             }
         }
         if (costPerKg != null) {
-            if (FinanceSummary.available(finance.costPerKg)) {
-                costPerKg.setVisibility(View.VISIBLE);
-                costPerKg.setText(String.format(Locale.getDefault(), "Cost per kg: ₱%,.2f", finance.costPerKg));
-            } else {
-                costPerKg.setVisibility(View.GONE);
-            }
+            costPerKg.setVisibility(View.GONE);
         }
         if (actualYieldKg != null) {
             if (program.totalYield > 0) {
@@ -1306,12 +1315,15 @@ public class AnalyticsActivity extends BaseBottomNavActivity {
             AnalyticsManager.CultivarSummary s = items.get(position);
             holder.name.setText(s.cultivarName);
             holder.area.setText(AreaFormat.label(s.totalArea));
-            holder.income.setText(String.format(Locale.getDefault(), "Income: ₱%,.0f", s.totalAdjustedIncome));
-            holder.expenses.setText(String.format(Locale.getDefault(), "Expenses: ₱%,.0f", s.totalAdjustedExpenses));
-            holder.profit.setText(String.format(Locale.getDefault(), "Adjusted Profit: ₱%,.0f", s.getAdjustedProfit()));
-            holder.profitPerArea.setText(String.format(Locale.getDefault(), "Adj Profit/Area: ₱%,.0f", s.getAdjustedProfitPerArea()));
+            holder.income.setText(String.format(Locale.getDefault(), "Projected Income: ₱%,.0f", s.totalIncome));
+            holder.expenses.setText(String.format(Locale.getDefault(), "Projected Expenses: ₱%,.0f", s.totalExpenses));
+            holder.profit.setText(String.format(Locale.getDefault(), "Projected Net Income: ₱%,.0f", s.getProfit()));
+            holder.profitPerArea.setText(String.format(Locale.getDefault(),
+                    "Projected Net/Area: ₱%,.0f", s.getProfitPerArea()));
             holder.completionRate.setText(String.format(Locale.getDefault(), "Completion: %.0f%%", s.getAverageCompletionRate()));
-            holder.adjustedProfit.setText(String.format(Locale.getDefault(), "Adjusted Profit: ₱%,.0f", s.getAdjustedProfit()));
+            if (holder.adjustedProfit != null) {
+                holder.adjustedProfit.setVisibility(View.GONE);
+            }
         }
 
         @Override

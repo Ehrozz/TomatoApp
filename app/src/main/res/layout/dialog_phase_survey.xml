@@ -11,7 +11,7 @@
         android:id="@+id/surveyTitle"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:textColor="@android:color/black"
+        android:textColor="@color/text"
         android:textSize="20sp"
         android:textStyle="bold" />
 
@@ -20,7 +20,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="12dp"
-        android:textColor="@android:color/black"
+        android:textColor="@color/text"
         android:textSize="16sp"
         android:textStyle="bold" />
 
@@ -29,7 +29,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:textColor="@android:color/black"
+        android:textColor="@color/text"
         android:textSize="13sp"
         android:visibility="gone" />
 
@@ -38,11 +38,11 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="12dp"
-        android:background="#FFF3CD"
+        android:background="@color/orange_light"
         android:clickable="true"
         android:focusable="true"
         android:padding="12dp"
-        android:textColor="@android:color/black"
+        android:textColor="@color/text"
         android:textSize="13sp"
         android:textStyle="bold"
         android:visibility="gone" />
@@ -60,8 +60,8 @@
             android:layout_weight="1"
             android:text="Not yet"
             android:textAllCaps="false"
-            android:textColor="@android:color/black"
-            app:backgroundTint="@color/white"
+            android:textColor="@color/text"
+            app:backgroundTint="@color/surface"
             app:cornerRadius="12dp"
             app:strokeColor="@color/muted"
             app:strokeWidth="1dp" />
@@ -74,7 +74,7 @@
             android:layout_weight="1"
             android:text="Yes"
             android:textAllCaps="false"
-            android:textColor="@android:color/black"
+            android:textColor="@color/text"
             app:backgroundTint="@color/fresh_green"
             app:cornerRadius="12dp" />
     </LinearLayout>

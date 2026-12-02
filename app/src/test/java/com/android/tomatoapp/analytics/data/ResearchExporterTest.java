@@ -18,13 +18,13 @@ public class ResearchExporterTest {
         assertEquals("0.025", cell(header, row, "Area (ha)"));
         assertEquals("250", cell(header, row, "Area (m2)"));
         assertEquals("30000.00", cell(header, row, "Projected Income (PHP)"));
-        assertEquals("9312.00", cell(header, row, "Expenses Used (PHP)"));
-        assertEquals("20688.00", cell(header, row, "Profit (PHP)"));
+        assertEquals("9312.00", cell(header, row, "Projected Expenses (PHP)"));
+        assertEquals("20688.00", cell(header, row, "Projected Net Income (PHP)"));
         assertEquals("Yes", cell(header, row, "Saved to Analytics"));
         assertEquals("Planned", cell(header, row, "Expenses Basis"));
+        assertEquals("9312.00", cell(header, row, "Expenses Used (PHP)"));
         assertEquals("24000.00", cell(header, row, "Yield per Hectare (kg/ha)"));
         assertEquals("1.20", cell(header, row, "Yield per Plant (kg/plant)"));
-        assertEquals("15.52", cell(header, row, "Cost per kg (PHP/kg)"));
         assertEquals("68.96", cell(header, row, "Margin (%)"));
         assertEquals("222.16", cell(header, row, "ROI (%)"));
         assertEquals("186.24", cell(header, row, "Break-even Yield (kg)"));
@@ -41,10 +41,10 @@ public class ResearchExporterTest {
         assertEquals(columns(header), columns(row));
         assertEquals("No", cell(header, row, "Saved to Analytics"));
         assertEquals("", cell(header, row, "Projected Income (PHP)"));
+        assertEquals("", cell(header, row, "Projected Expenses (PHP)"));
+        assertEquals("", cell(header, row, "Projected Net Income (PHP)"));
         assertEquals("", cell(header, row, "Expenses Used (PHP)"));
-        assertEquals("", cell(header, row, "Profit (PHP)"));
         assertEquals("", cell(header, row, "Expenses Basis"));
-        assertEquals("", cell(header, row, "Cost per kg (PHP/kg)"));
         assertEquals("", cell(header, row, "Margin (%)"));
         assertEquals("0.025", cell(header, row, "Area (ha)"));
     }

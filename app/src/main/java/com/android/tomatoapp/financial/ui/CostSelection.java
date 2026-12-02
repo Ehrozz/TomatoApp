@@ -29,7 +29,6 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.android.tomatoapp.R;
-import com.android.tomatoapp.auth.ui.Login;
 import com.android.tomatoapp.common.models.CultivarNPData;
 import com.android.tomatoapp.common.utils.CultivarImageHelper;
 import com.android.tomatoapp.core.network.LocalDataManager;
@@ -70,8 +69,7 @@ public class CostSelection extends BaseBottomNavActivity {
         FirebaseUser currentUser = FirebaseAuth.getInstance().getCurrentUser();
         if (currentUser == null) {
             Toast.makeText(this, "Please log in to continue", Toast.LENGTH_SHORT).show();
-            startActivity(new Intent(this, Login.class));
-            finish();
+            com.android.tomatoapp.core.ui.NavigationHelper.openLoginClearingTask(this);
             return;
         }
 
@@ -101,6 +99,8 @@ public class CostSelection extends BaseBottomNavActivity {
         dbRef.addValueEventListener(programsListener);
 
         setupBottomNavigation();
+        com.android.tomatoapp.common.ui.tutorial.ModuleSpotlightTutorial.maybeStart(
+                this, com.android.tomatoapp.common.managers.TutorialManager.Module.FINANCE);
 
         if (getSupportActionBar() != null) {
             getSupportActionBar().setTitle("Projected Income/Expenses");

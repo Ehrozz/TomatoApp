@@ -154,12 +154,30 @@ public class DetectionResults extends BaseBottomNavActivity {
             String cure = intent.getStringExtra("cure");
             String prevention = intent.getStringExtra("prevention");
             String title = intent.getStringExtra("title");
-            boolean fruitScan = ScanResultReader.isFruitResult(title, description);
-            ScanResultReader.Kind kind = ScanResultReader.kindFrom(title, description);
+            ScanSummary summary = ScanSummary.of(title, description, accuracy);
+            boolean fruitScan = "Fruit".equals(summary.scanType);
+            boolean leafScan = "Leaf".equals(summary.scanType);
+            ScanResultReader.Kind kind = summary.kind;
             colorScoreTag(kind);
+            if (leafScan && detectionContextInfo != null) {
+                CharSequence current = detectionContextInfo.getText();
+                String leafNote = "Tomato leaf";
+                if (current == null || current.length() == 0) {
+                    detectionContextInfo.setText(leafNote);
+                } else if (!current.toString().contains(leafNote)) {
+                    detectionContextInfo.setText(current + " • " + leafNote);
+                }
+                detectionContextInfo.setVisibility(View.VISIBLE);
+            }
 
             String headline = ScanResultReader.headlineFrom(
-                    intent.getStringExtra("headline"), description, title);
+                    intent.getStringExtra("headline"), description,
+                    summary.normalizedTitle.isEmpty() ? title : summary.normalizedTitle);
+            if (leafScan && "Healthy Tomato".equals(headline)) {
+                headline = "Healthy Tomato Leaf";
+            } else if (leafScan && "Not a Tomato".equalsIgnoreCase(headline)) {
+                headline = "Not a Tomato Leaf";
+            }
             if (headline != null && !headline.isEmpty()) {
                 finding1.setText(headline);
             } else {
@@ -191,9 +209,12 @@ public class DetectionResults extends BaseBottomNavActivity {
                     lines.append("Ripeness: Not detected");
                 }
                 finding2.setText(lines.toString());
-                finding3.setText(ScanResultReader.findingTypeLine(title, description));
+                setFinding3(ScanResultReader.findingTypeLine(title, description));
+            } else if (leafScan) {
+                finding2.setText("Part: Tomato leaf");
+                setFinding3(ScanResultReader.findingTypeLine(
+                        summary.normalizedTitle, description));
             } else {
-                // Leaf scans keep the previous finding rows.
                 String ripeness2 = intent.getStringExtra("ripeness");
                 if (ripeness2 != null && !ripeness2.isEmpty()) {
                     finding2.setText("Fruit ripeness: " + ripeness2);
@@ -202,17 +223,15 @@ public class DetectionResults extends BaseBottomNavActivity {
                 } else {
                     finding2.setText("Ripeness: Not detected");
                 }
-                if ("Leaf".equals(ScanSummary.of(title, description, accuracy).scanType)) {
-                    finding3.setText(ScanResultReader.findingTypeLine(title, description));
+                int dPhase = intent.getIntExtra("detectionPhase", 0);
+                if (kind == ScanResultReader.Kind.HEALTHY) {
+                    setFinding3("");
+                } else if (dPhase > 0) {
+                    setFinding3("Growth stage: Phase " + dPhase);
+                } else if (prevention != null && !prevention.isEmpty()) {
+                    setFinding3(prevention);
                 } else {
-                    int dPhase = intent.getIntExtra("detectionPhase", 0);
-                    if (dPhase > 0) {
-                        finding3.setText("Growth stage: Phase " + dPhase);
-                    } else if (prevention != null && !prevention.isEmpty()) {
-                        finding3.setText(prevention);
-                    } else {
-                        finding3.setText("Growth stage: Not specified");
-                    }
+                    setFinding3("Growth stage: Not specified");
                 }
             }
 
@@ -327,6 +346,19 @@ public class DetectionResults extends BaseBottomNavActivity {
                 break;
         }
         scoreTag.setCardBackgroundColor(getResources().getColor(colorRes, getTheme()));
+    }
+
+    /** Hides contagious/severity row when empty (healthy fruit/leaf). */
+    private void setFinding3(String text) {
+        if (finding3 == null) return;
+        View row = finding3.getParent() instanceof View ? (View) finding3.getParent() : null;
+        if (text == null || text.trim().isEmpty()) {
+            finding3.setText("");
+            if (row != null) row.setVisibility(View.GONE);
+        } else {
+            finding3.setText(text);
+            if (row != null) row.setVisibility(View.VISIBLE);
+        }
     }
 
     private void setupClickableInfoSections() {

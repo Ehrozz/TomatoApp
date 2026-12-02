@@ -51,6 +51,7 @@ import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.HashSet;
 import java.util.Set;
+import androidx.core.content.ContextCompat;
 
 public class Calculator extends BaseBottomNavActivity {
 
@@ -911,7 +912,7 @@ public class Calculator extends BaseBottomNavActivity {
         activityName.setText(item.activityName);
         activityName.setTextSize(16);
         activityName.setTypeface(null, android.graphics.Typeface.BOLD);
-        activityName.setTextColor(getResources().getColor(android.R.color.black));
+        activityName.setTextColor(ContextCompat.getColor(this, R.color.text));
         layout.addView(activityName);
         
         TextView details = new TextView(this);
@@ -920,7 +921,7 @@ public class Calculator extends BaseBottomNavActivity {
             item.dailyWage, item.numWorkers, item.totalCost);
         details.setText(detailsText);
         details.setTextSize(14);
-        details.setTextColor(getResources().getColor(android.R.color.darker_gray));
+        details.setTextColor(ContextCompat.getColor(this, R.color.muted));
         details.setPadding(0, 4, 0, 0);
         layout.addView(details);
         
@@ -939,7 +940,7 @@ public class Calculator extends BaseBottomNavActivity {
         materialName.setText(item.materialName);
         materialName.setTextSize(16);
         materialName.setTypeface(null, android.graphics.Typeface.BOLD);
-        materialName.setTextColor(getResources().getColor(android.R.color.black));
+        materialName.setTextColor(ContextCompat.getColor(this, R.color.text));
         layout.addView(materialName);
         
         TextView details = new TextView(this);
@@ -951,7 +952,7 @@ public class Calculator extends BaseBottomNavActivity {
         String detailsText = quantityText + String.format(Locale.getDefault(), "Total Cost: ₱%,.2f", item.totalCost);
         details.setText(detailsText);
         details.setTextSize(14);
-        details.setTextColor(getResources().getColor(android.R.color.darker_gray));
+        details.setTextColor(ContextCompat.getColor(this, R.color.muted));
         details.setPadding(0, 4, 0, 0);
         layout.addView(details);
         
@@ -970,7 +971,7 @@ public class Calculator extends BaseBottomNavActivity {
         equipmentName.setText(item.equipmentName);
         equipmentName.setTextSize(16);
         equipmentName.setTypeface(null, android.graphics.Typeface.BOLD);
-        equipmentName.setTextColor(getResources().getColor(android.R.color.black));
+        equipmentName.setTextColor(ContextCompat.getColor(this, R.color.text));
         layout.addView(equipmentName);
         
         TextView details = new TextView(this);
@@ -987,7 +988,7 @@ public class Calculator extends BaseBottomNavActivity {
         String detailsText = usageText + costText + String.format(Locale.getDefault(), "Total Cost: ₱%,.2f", item.totalCost);
         details.setText(detailsText);
         details.setTextSize(14);
-        details.setTextColor(getResources().getColor(android.R.color.darker_gray));
+        details.setTextColor(ContextCompat.getColor(this, R.color.muted));
         details.setPadding(0, 4, 0, 0);
         layout.addView(details);
         
@@ -1006,14 +1007,14 @@ public class Calculator extends BaseBottomNavActivity {
         expenseName.setText(item.expenseName);
         expenseName.setTextSize(16);
         expenseName.setTypeface(null, android.graphics.Typeface.BOLD);
-        expenseName.setTextColor(getResources().getColor(android.R.color.black));
+        expenseName.setTextColor(ContextCompat.getColor(this, R.color.text));
         layout.addView(expenseName);
         
         TextView details = new TextView(this);
         String detailsText = String.format(Locale.getDefault(), "Cost: ₱%,.2f", item.cost);
         details.setText(detailsText);
         details.setTextSize(14);
-        details.setTextColor(getResources().getColor(android.R.color.darker_gray));
+        details.setTextColor(ContextCompat.getColor(this, R.color.muted));
         details.setPadding(0, 4, 0, 0);
         layout.addView(details);
         
@@ -1069,7 +1070,7 @@ public class Calculator extends BaseBottomNavActivity {
             TextView empty = new TextView(this);
             empty.setText("No daily expenses logged yet");
             empty.setTextSize(13);
-            empty.setTextColor(getResources().getColor(android.R.color.darker_gray));
+            empty.setTextColor(ContextCompat.getColor(this, R.color.muted));
             breakdownContainer.addView(empty);
             return;
         }
@@ -1081,7 +1082,7 @@ public class Calculator extends BaseBottomNavActivity {
             card.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
             card.setRadius(dp(16));
             card.setCardElevation(dp(2));
-            card.setCardBackgroundColor(getResources().getColor(android.R.color.white));
+            card.setCardBackgroundColor(ContextCompat.getColor(this, R.color.surface));
 
             LinearLayout content = new LinearLayout(this);
             content.setOrientation(LinearLayout.VERTICAL);

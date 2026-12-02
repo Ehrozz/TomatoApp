@@ -65,6 +65,10 @@ public class PlantMonitoringRepository {
             if (entity.warnings != null) payload.put("warnings", entity.warnings);
             if (entity.notes != null) payload.put("notes", entity.notes);
             if (entity.detectionId != null) payload.put("detectionId", entity.detectionId);
+            if (entity.photoPath != null && !entity.photoPath.isEmpty()) {
+                payload.put("imageUri", entity.photoPath);
+                payload.put("photoPath", entity.photoPath);
+            }
 
             monitoringRef.child(entity.programId)
                     .child(entity.id)
@@ -106,15 +110,25 @@ public class PlantMonitoringRepository {
                     entry.warnings = child.child("warnings").getValue(String.class);
                     entry.notes = child.child("notes").getValue(String.class);
                     entry.detectionId = child.child("detectionId").getValue(String.class);
+                    String imageUri = child.child("imageUri").getValue(String.class);
+                    if (imageUri == null || imageUri.isEmpty()) {
+                        imageUri = child.child("photoPath").getValue(String.class);
+                    }
+                    if (imageUri == null || imageUri.isEmpty()) {
+                        imageUri = child.child("imageUrl").getValue(String.class);
+                    }
+                    entry.imageUri = imageUri;
                     remoteEntries.add(entry);
                 }
 
                 ioExecutor.execute(() -> {
                     for (RemoteEntry remote : remoteEntries) {
-                        String existingPhoto = null;
-                        PlantMonitoringEntity existing = monitoringDao.findById(remote.id);
-                        if (existing != null) {
-                            existingPhoto = existing.photoPath;
+                        String photoPath = remote.imageUri;
+                        if (photoPath == null || photoPath.isEmpty()) {
+                            PlantMonitoringEntity existing = monitoringDao.findById(remote.id);
+                            if (existing != null) {
+                                photoPath = existing.photoPath;
+                            }
                         }
 
                         PlantMonitoringEntity entity = new PlantMonitoringEntity(
@@ -128,7 +142,7 @@ public class PlantMonitoringRepository {
                                 remote.warnings,
                                 remote.notes,
                                 remote.detectionId,
-                                existingPhoto
+                                photoPath
                         );
                         monitoringDao.upsert(entity);
                     }
@@ -188,6 +202,7 @@ public class PlantMonitoringRepository {
         String warnings;
         String notes;
         String detectionId;
+        String imageUri;
     }
 }
 

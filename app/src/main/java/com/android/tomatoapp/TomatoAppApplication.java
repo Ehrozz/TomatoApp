@@ -9,6 +9,7 @@ import android.util.Log;
 import androidx.annotation.NonNull;
 
 import com.android.tomatoapp.core.database.AppDatabase;
+import com.android.tomatoapp.settings.data.SettingsPreferences;
 import com.android.tomatoapp.core.network.LocalDataManager;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
@@ -21,6 +22,7 @@ public class TomatoAppApplication extends Application {
     @Override
     public void onCreate() {
         super.onCreate();
+        SettingsPreferences.applyNightMode(this);
         Log.d(TAG, "Application onCreate");
 
         // Enable Firebase Realtime Database offline persistence.

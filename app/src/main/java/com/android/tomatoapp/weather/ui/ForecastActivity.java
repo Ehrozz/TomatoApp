@@ -86,12 +86,6 @@ public class ForecastActivity extends BaseBottomNavActivity {
         fetchForecast(lat, lon);
     }
 
-    @Override
-    public boolean onSupportNavigateUp() {
-        finish();
-        return true;
-    }
-
     private void fetchForecast(double lat, double lon) {
         // Guard against the (0,0) default when no location was saved yet
         if (lat == 0 && lon == 0) { lat = 13.8855; lon = 122.2909; }

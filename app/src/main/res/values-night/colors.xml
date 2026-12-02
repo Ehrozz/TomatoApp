@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="surface">#1E1E1E</color>
+    <color name="surface_variant">#2A2A2A</color>
+    <color name="cream">#1A1A1A</color>
+    <color name="bg_light_gray">#121212</color>
+    <color name="soft_cream">#121212</color>
+    <color name="text">#F2F2F2</color>
+    <color name="text_primary">#F2F2F2</color>
+    <color name="text_secondary">#B0B5BD</color>
+    <color name="muted">#9CA3AF</color>
+    <color name="dark_gray">#F2F2F2</color>
+    <color name="nav_unselected">#9CA3AF</color>
+    <color name="border">#1FFFFFFF</color>
+    <color name="divider">#1FFFFFFF</color>
+    <color name="red_light">#3B1F1D</color>
+    <color name="green_light">#1E3324</color>
+    <color name="light_green">#1E3324</color>
+    <color name="fresh_green_light">#1E3324</color>
+    <color name="orange_light">#3A2A17</color>
+    <color name="blue_light">#172A3D</color>
+    <color name="purple_light">#2D2233</color>
+    <color name="green_text">#A5D6A7</color>
+    <color name="orange_text">#FFB74D</color>
+    <color name="purple_text">#CE93D8</color>
+</resources>

@@ -6,7 +6,7 @@ import androidx.room.PrimaryKey;
 
 /**
  * Local Room entity for plant monitoring entries.
- * Photos are stored locally; firebase sync handles text metadata only.
+ * photoPath holds a local content URI or remote image URL synced to Firebase.
  */
 @Entity(tableName = "plant_monitoring")
 public class PlantMonitoringEntity {

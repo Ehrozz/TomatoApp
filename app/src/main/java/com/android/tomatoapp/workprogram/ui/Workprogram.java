@@ -53,7 +53,6 @@ import java.util.List;
 import java.util.Locale;
 
 import com.android.tomatoapp.R;
-import com.android.tomatoapp.auth.ui.Login;
 import com.android.tomatoapp.common.managers.CompletedDecorator;
 import com.android.tomatoapp.common.managers.MissedDecorator;
 import com.android.tomatoapp.common.managers.SkippedDecorator;
@@ -63,9 +62,9 @@ import com.android.tomatoapp.common.utils.AppClock;
 import com.android.tomatoapp.common.utils.PlacementDebugDump;
 import com.android.tomatoapp.core.network.LocalDataManager;
 import com.android.tomatoapp.core.ui.BaseBottomNavActivity;
+import com.android.tomatoapp.core.ui.NavigationHelper;
 import com.android.tomatoapp.financial.ui.CurrentExpensesActivity;
 import com.android.tomatoapp.financial.ui.DailyExpensesActivity;
-import com.android.tomatoapp.settings.data.SettingsPreferences;
 import com.android.tomatoapp.task.data.TaskEntity;
 import com.android.tomatoapp.task.data.TaskModel;
 import com.android.tomatoapp.task.data.TomatoWorkProgramScheduler;
@@ -168,6 +167,9 @@ public class Workprogram extends BaseBottomNavActivity {
         // Bottom Navigation setup
         setupBottomNavigation();
 
+        // Back returns to WorkProgramSelection when it is underneath; otherwise
+        // BaseBottomNavActivity routes nested screens to their parent / Home.
+
         // Views - only bind views that actually exist in the redesigned layout
         cultivarCard   = findViewById(R.id.floatingFormCard); // dummy <View>
         calendarView   = findViewById(R.id.CalendarView);
@@ -222,8 +224,7 @@ public class Workprogram extends BaseBottomNavActivity {
         FirebaseUser currentUser = FirebaseAuth.getInstance().getCurrentUser();
         if (currentUser == null) {
             Toast.makeText(this, "Please log in to continue", Toast.LENGTH_SHORT).show();
-            startActivity(new Intent(this, Login.class));
-            finish();
+            NavigationHelper.openLoginClearingTask(this);
             return;
         }
 
@@ -296,18 +297,6 @@ public class Workprogram extends BaseBottomNavActivity {
             adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
             if (cultivarSpinner != null) {
                 cultivarSpinner.setAdapter(adapter);
-            }
-            
-            // Pre-select default cultivar if set
-            String defaultCultivar = SettingsPreferences.getDefaultCultivar(this);
-            if (!defaultCultivar.isEmpty()) {
-                for (int i = 0; i < cultivarNames.length; i++) {
-                    if (cultivarNames[i].equals(defaultCultivar)) {
-                        if (cultivarSpinner != null) cultivarSpinner.setSelection(i);
-                        selectedCultivar = defaultCultivar;
-                        break;
-                    }
-                }
             }
 
             // Initialize selectedDate
@@ -806,7 +795,7 @@ public class Workprogram extends BaseBottomNavActivity {
             view.setDaysDisabled(true);
             // Gray out the text to show it's disabled
             view.addSpan(new android.text.style.ForegroundColorSpan(
-                    ContextCompat.getColor(context, android.R.color.darker_gray)));
+                    ContextCompat.getColor(context, R.color.muted)));
         }
     }
 

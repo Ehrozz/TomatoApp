@@ -47,7 +47,8 @@ public class AnalyticsManager {
         }
 
         public double getProfitPerArea() {
-            return savedArea > 0 ? getAdjustedProfit() / savedArea : 0;
+            // Projected net income per hectare (Finance: projectedIncome - projectedExpenses).
+            return totalArea > 0 ? getProfit() / totalArea : 0;
         }
 
         public double getAdjustedProfitPerArea() {
@@ -108,7 +109,8 @@ public class AnalyticsManager {
         }
         
         public double getProfitPerArea() {
-            return savedArea > 0 ? getAdjustedProfit() / savedArea : 0;
+            // Projected net income per hectare (Finance: projectedIncome - projectedExpenses).
+            return totalArea > 0 ? getProfit() / totalArea : 0;
         }
         
         public double getAverageCompletionRate() {

@@ -30,7 +30,7 @@ public class IntakeAnswers {
     public String plantCount = "";
 
     public String plowCount = "";
-    public String harrowLastPlowing = "";
+    public String harrowCount = "";
     public String madeFurrows = "";
     public String madeBeds = "";
 
@@ -207,7 +207,7 @@ public class IntakeAnswers {
         map.put("flowers", flowers);
         map.put("fruitsMaturing", fruitsMaturing);
         map.put("plowCount", plowCount);
-        map.put("harrowLastPlowing", harrowLastPlowing);
+        map.put("harrowCount", harrowCount);
         map.put("madeFurrows", madeFurrows);
         map.put("madeBeds", madeBeds);
         map.put("growingMediumReady", growingMediumReady);

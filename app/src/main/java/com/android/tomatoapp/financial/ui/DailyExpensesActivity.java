@@ -37,12 +37,12 @@ import java.util.Locale;
 import java.util.Map;
 
 import com.android.tomatoapp.R;
-import com.android.tomatoapp.auth.ui.Login;
 import com.android.tomatoapp.core.network.LocalDataManager;
 import com.android.tomatoapp.core.ui.BaseBottomNavActivity;
 import com.android.tomatoapp.financial.data.DailyExpenseMath;
 import com.android.tomatoapp.settings.data.SettingsPreferences;
 import com.android.tomatoapp.workprogram.ui.Workprogram;
+import androidx.core.content.ContextCompat;
 
 // Data Model Classes
 class LaborItem {
@@ -180,8 +180,7 @@ public class DailyExpensesActivity extends BaseBottomNavActivity {
         currentUser = FirebaseAuth.getInstance().getCurrentUser();
         if (currentUser == null) {
             showSingleToast("Please log in to continue", Toast.LENGTH_SHORT);
-            startActivity(new Intent(this, Login.class));
-            finish();
+            com.android.tomatoapp.core.ui.NavigationHelper.openLoginClearingTask(this);
             return;
         }
 
@@ -411,8 +410,8 @@ public class DailyExpensesActivity extends BaseBottomNavActivity {
             public View getView(int position, View convertView, android.view.ViewGroup parent) {
                 View view = super.getView(position, convertView, parent);
                 TextView textView = view.findViewById(android.R.id.text1);
-                if (textView != null) textView.setTextColor(android.graphics.Color.BLACK);
-                view.setBackgroundColor(android.graphics.Color.WHITE);
+                if (textView != null) textView.setTextColor(ContextCompat.getColor(getContext(), R.color.text));
+                view.setBackgroundColor(ContextCompat.getColor(getContext(), R.color.surface));
                 return view;
             }
 
@@ -420,8 +419,8 @@ public class DailyExpensesActivity extends BaseBottomNavActivity {
             public View getDropDownView(int position, View convertView, android.view.ViewGroup parent) {
                 View view = super.getDropDownView(position, convertView, parent);
                 TextView textView = view.findViewById(android.R.id.text1);
-                if (textView != null) textView.setTextColor(android.graphics.Color.BLACK);
-                view.setBackgroundColor(android.graphics.Color.WHITE);
+                if (textView != null) textView.setTextColor(ContextCompat.getColor(getContext(), R.color.text));
+                view.setBackgroundColor(ContextCompat.getColor(getContext(), R.color.surface));
                 return view;
             }
         };
@@ -449,7 +448,7 @@ public class DailyExpensesActivity extends BaseBottomNavActivity {
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         cardParams.setMargins(0, 0, 0, dpToPx(12));
         cardView.setLayoutParams(cardParams);
-        cardView.setCardBackgroundColor(getResources().getColor(R.color.white));
+        cardView.setCardBackgroundColor(ContextCompat.getColor(this, R.color.surface));
         cardView.setCardElevation(4);
         cardView.setRadius(dpToPx(12));
         cardView.setTag("laborCard_" + index);
@@ -466,7 +465,7 @@ public class DailyExpensesActivity extends BaseBottomNavActivity {
         TextView title = new TextView(this);
         title.setText("Labor Item #" + (index + 1));
         title.setTextSize(16);
-        title.setTextColor(android.graphics.Color.BLACK);
+        title.setTextColor(ContextCompat.getColor(this, R.color.text));
         title.setTypeface(null, android.graphics.Typeface.BOLD);
         LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(
             0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
@@ -524,7 +523,7 @@ public class DailyExpensesActivity extends BaseBottomNavActivity {
         TextView activityLabel = new TextView(this);
         activityLabel.setText("Activity:");
         activityLabel.setTextSize(14);
-        activityLabel.setTextColor(android.graphics.Color.BLACK);
+        activityLabel.setTextColor(ContextCompat.getColor(this, R.color.text));
         activityLabel.setPadding(0, dpToPx(4), 0, dpToPx(4));
         
         Spinner notesSpinner = new Spinner(this);
@@ -655,7 +654,7 @@ public class DailyExpensesActivity extends BaseBottomNavActivity {
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         cardParams.setMargins(0, 0, 0, dpToPx(12));
         cardView.setLayoutParams(cardParams);
-        cardView.setCardBackgroundColor(getResources().getColor(R.color.white));
+        cardView.setCardBackgroundColor(ContextCompat.getColor(this, R.color.surface));
         cardView.setCardElevation(4);
         cardView.setRadius(dpToPx(12));
         cardView.setTag("materialCard_" + index);
@@ -672,7 +671,7 @@ public class DailyExpensesActivity extends BaseBottomNavActivity {
         TextView title = new TextView(this);
         title.setText("Material Item #" + (index + 1));
         title.setTextSize(16);
-        title.setTextColor(android.graphics.Color.BLACK);
+        title.setTextColor(ContextCompat.getColor(this, R.color.text));
         title.setTypeface(null, android.graphics.Typeface.BOLD);
         LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(
             0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
@@ -876,7 +875,7 @@ public class DailyExpensesActivity extends BaseBottomNavActivity {
         tvItemSubtotal.setTag("materialSubtotal_" + index);
         tvItemSubtotal.setTextSize(14);
         tvItemSubtotal.setTypeface(null, android.graphics.Typeface.BOLD);
-        tvItemSubtotal.setTextColor(android.graphics.Color.BLACK);
+        tvItemSubtotal.setTextColor(ContextCompat.getColor(this, R.color.text));
         tvItemSubtotal.setPadding(0, dpToPx(4), 0, dpToPx(4));
                 
         contentLayout.addView(materialNameLayout);
@@ -932,7 +931,7 @@ public class DailyExpensesActivity extends BaseBottomNavActivity {
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         cardParams.setMargins(0, 0, 0, dpToPx(12));
         cardView.setLayoutParams(cardParams);
-        cardView.setCardBackgroundColor(getResources().getColor(R.color.white));
+        cardView.setCardBackgroundColor(ContextCompat.getColor(this, R.color.surface));
         cardView.setCardElevation(4);
         cardView.setRadius(dpToPx(12));
         cardView.setTag("equipmentCard_" + index);
@@ -949,7 +948,7 @@ public class DailyExpensesActivity extends BaseBottomNavActivity {
         TextView title = new TextView(this);
         title.setText("Equipment/Tools Item #" + (index + 1));
         title.setTextSize(16);
-        title.setTextColor(android.graphics.Color.BLACK);
+        title.setTextColor(ContextCompat.getColor(this, R.color.text));
         title.setTypeface(null, android.graphics.Typeface.BOLD);
         LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(
             0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
@@ -1143,7 +1142,7 @@ public class DailyExpensesActivity extends BaseBottomNavActivity {
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         cardParams.setMargins(0, 0, 0, dpToPx(12));
         cardView.setLayoutParams(cardParams);
-        cardView.setCardBackgroundColor(getResources().getColor(R.color.white));
+        cardView.setCardBackgroundColor(ContextCompat.getColor(this, R.color.surface));
         cardView.setCardElevation(4);
         cardView.setRadius(dpToPx(12));
         cardView.setTag("miscCard_" + index);
@@ -1160,7 +1159,7 @@ public class DailyExpensesActivity extends BaseBottomNavActivity {
         TextView title = new TextView(this);
         title.setText("Miscellaneous Item #" + (index + 1));
         title.setTextSize(16);
-        title.setTextColor(android.graphics.Color.BLACK);
+        title.setTextColor(ContextCompat.getColor(this, R.color.text));
         title.setTypeface(null, android.graphics.Typeface.BOLD);
         LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(
             0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
@@ -1867,7 +1866,7 @@ public class DailyExpensesActivity extends BaseBottomNavActivity {
                 tvItemSubtotal.setTextColor(android.graphics.Color.RED);
             } else {
                 tvItemSubtotal.setText("Item sub-total: ₱" + String.format("%,.2f", item.totalCost));
-                tvItemSubtotal.setTextColor(android.graphics.Color.BLACK);
+                tvItemSubtotal.setTextColor(ContextCompat.getColor(this, R.color.text));
             }
         }
         

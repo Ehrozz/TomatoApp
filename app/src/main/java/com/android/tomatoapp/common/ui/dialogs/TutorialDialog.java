@@ -167,8 +167,7 @@ public class TutorialDialog extends Dialog {
             "• Expenses automatically loaded from daily expenses:\n" +
             "  - Labor, Equipment, Material, Miscellaneous costs\n" +
             "  - Displayed as cost ranges (min-max-average)\n\n" +
-            "• See projected net income and adjusted projections\n" +
-            "• Higher task completion rates result in more accurate projections"
+            "• See projected net income based on yield estimate and expenses"
         ));
         
         // Step 9: Plant Monitoring

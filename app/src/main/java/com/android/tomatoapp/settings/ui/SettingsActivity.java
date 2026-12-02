@@ -1,15 +1,11 @@
 package com.android.tomatoapp.settings.ui;
 
 import android.app.TimePickerDialog;
-import android.content.Intent;
-import android.net.Uri;
 import android.os.Bundle;
 import com.google.firebase.auth.FirebaseAuth;
 import android.view.View;
 import android.widget.Toast;
 
-import androidx.activity.result.ActivityResultLauncher;
-import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
 
@@ -19,7 +15,7 @@ import com.google.android.material.textfield.TextInputLayout;
 
 import com.android.tomatoapp.R;
 import com.android.tomatoapp.common.managers.TutorialManager;
-import com.android.tomatoapp.auth.ui.Login;
+import com.android.tomatoapp.common.ui.dialogs.TermsDialog;
 import com.android.tomatoapp.core.network.LocalDataManager;
 import com.android.tomatoapp.core.ui.BaseBottomNavActivity;
 import com.android.tomatoapp.notifications.GeneralUpdateScheduler;
@@ -31,30 +27,17 @@ import com.android.tomatoapp.settings.data.SettingsPreferences;
 import com.android.tomatoapp.notifications.NotificationScheduleManager;
 import com.android.tomatoapp.notifications.TaskNotificationScheduler;
 
-import java.io.BufferedReader;
-import java.io.File;
-import java.io.FileWriter;
-import java.io.InputStreamReader;
-import java.util.ArrayList;
-import java.util.List;
-
 /**
  * Activity for managing app settings and preferences.
  */
 public class SettingsActivity extends BaseBottomNavActivity {
 
-    private TextInputEditText editTextLanguage;
     private TextInputEditText editTextTheme;
-    private TextInputEditText editTextDefaultCultivar;
     private TextInputEditText editTextWeatherUnit;
-    private TextInputEditText editTextMeasurementUnit;
     private TextInputEditText editTextDateFormat;
     
-    private TextInputLayout layoutLanguage;
     private TextInputLayout layoutTheme;
-    private TextInputLayout layoutDefaultCultivar;
     private TextInputLayout layoutWeatherUnit;
-    private TextInputLayout layoutMeasurementUnit;
     private TextInputLayout layoutDateFormat;
     
     private MaterialSwitch switchTaskNotifications;
@@ -73,22 +56,8 @@ public class SettingsActivity extends BaseBottomNavActivity {
     private TextInputLayout layoutQuietHoursEnd;
     
     private com.google.android.material.button.MaterialButton btnShowTutorial;
-    private com.google.android.material.button.MaterialButton btnExportData;
-    private com.google.android.material.button.MaterialButton btnImportData;
-    private com.google.android.material.button.MaterialButton btnClearLocalData;
+    private com.google.android.material.button.MaterialButton btnTermsAndConditions;
     private com.google.android.material.button.MaterialButton btnLogout;
-    private ActivityResultLauncher<String[]> importDataLauncher;
-
-    // Cultivar list (from Workprogram.java)
-    private final String[] cultivars = {
-        "Victory F1", "HOPE F1", "Maganda F1", "Malakas F1", "Rocky 1 F1",
-        "Improved KS Apollo", "Improved Pope", "Super Pope", "Maguilas", "Maunlad",
-        "Mapalad", "Abiona F1", "Akna F1", "Amari F1", "Anita F1",
-        "Colette F1", "Danica F1", "Granger F1", "Janet F1", "Platinum F1",
-        "Reina F1", "Renata F1", "Rubellite F1", "TOM-055 F1", "TOM-262 OP",
-        "Dalwangan Tm1", "Dalwangan Tm2", "NSIC 1999 Tm09", "Mara", "AniMax 1",
-        "AniMax 2", "Golden Globe", "Maxxime"
-    };
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
@@ -102,24 +71,17 @@ public class SettingsActivity extends BaseBottomNavActivity {
         }
         
         initializeViews();
-        setupImportLauncher();
         loadSettings();
         setupClickListeners();
     }
     
     private void initializeViews() {
-        editTextLanguage = findViewById(R.id.editTextLanguage);
         editTextTheme = findViewById(R.id.editTextTheme);
-        editTextDefaultCultivar = findViewById(R.id.editTextDefaultCultivar);
         editTextWeatherUnit = findViewById(R.id.editTextWeatherUnit);
-        editTextMeasurementUnit = findViewById(R.id.editTextMeasurementUnit);
         editTextDateFormat = findViewById(R.id.editTextDateFormat);
         
-        layoutLanguage = findViewById(R.id.layoutLanguage);
         layoutTheme = findViewById(R.id.layoutTheme);
-        layoutDefaultCultivar = findViewById(R.id.layoutDefaultCultivar);
         layoutWeatherUnit = findViewById(R.id.layoutWeatherUnit);
-        layoutMeasurementUnit = findViewById(R.id.layoutMeasurementUnit);
         layoutDateFormat = findViewById(R.id.layoutDateFormat);
         
         switchTaskNotifications = findViewById(R.id.switchTaskNotifications);
@@ -138,35 +100,20 @@ public class SettingsActivity extends BaseBottomNavActivity {
         layoutQuietHoursEnd = findViewById(R.id.layoutQuietHoursEnd);
         
         btnShowTutorial = findViewById(R.id.btnShowTutorial);
-        btnExportData = findViewById(R.id.btnExportData);
-        btnImportData = findViewById(R.id.btnImportData);
-        btnClearLocalData = findViewById(R.id.btnClearLocalData);
+        btnTermsAndConditions = findViewById(R.id.btnTermsAndConditions);
         btnLogout = findViewById(R.id.btnLogout);
     }
     
     private void loadSettings() {
-        // Load Language
-        String language = SettingsPreferences.getLanguage(this);
-        editTextLanguage.setText(language.equals(SettingsPreferences.LANGUAGE_ENGLISH) ? "English" : "Filipino");
-        
         // Load Theme
         String theme = SettingsPreferences.getTheme(this);
         String themeDisplay = theme.equals(SettingsPreferences.THEME_LIGHT) ? "Light" :
                             theme.equals(SettingsPreferences.THEME_DARK) ? "Dark" : "System";
         editTextTheme.setText(themeDisplay);
         
-        // Load Default Cultivar
-        String defaultCultivar = SettingsPreferences.getDefaultCultivar(this);
-        editTextDefaultCultivar.setText(defaultCultivar.isEmpty() ? "None" : defaultCultivar);
-        
         // Load Weather Unit
         String weatherUnit = SettingsPreferences.getWeatherUnit(this);
         editTextWeatherUnit.setText(weatherUnit.equals(SettingsPreferences.WEATHER_UNIT_CELSIUS) ? "Celsius" : "Fahrenheit");
-        
-        // Load Measurement Unit
-        String measurementUnit = SettingsPreferences.getMeasurementUnit(this);
-        String unitDisplay = measurementUnit.equals(SettingsPreferences.MEASUREMENT_UNIT_HECTARE) ? "Hectare" : "Metric";
-        editTextMeasurementUnit.setText(unitDisplay);
         
         // Load Date Format
         String dateFormat = SettingsPreferences.getDateFormat(this);
@@ -254,20 +201,11 @@ public class SettingsActivity extends BaseBottomNavActivity {
     }
     
     private void setupClickListeners() {
-        // Language selector
-        editTextLanguage.setOnClickListener(v -> showLanguageDialog());
-        
         // Theme selector
         editTextTheme.setOnClickListener(v -> showThemeDialog());
         
-        // Cultivar selector
-        editTextDefaultCultivar.setOnClickListener(v -> showCultivarDialog());
-        
         // Weather Unit selector
         editTextWeatherUnit.setOnClickListener(v -> showWeatherUnitDialog());
-        
-        // Measurement Unit selector
-        editTextMeasurementUnit.setOnClickListener(v -> showMeasurementUnitDialog());
         
         // Date Format selector
         editTextDateFormat.setOnClickListener(v -> showDateFormatDialog());
@@ -303,69 +241,9 @@ public class SettingsActivity extends BaseBottomNavActivity {
             });
         }
         
-        // Export Data button
-        btnExportData = findViewById(R.id.btnExportData);
-        if (btnExportData != null) {
-            btnExportData.setOnClickListener(v -> {
-                com.google.firebase.auth.FirebaseUser currentUser = com.google.firebase.auth.FirebaseAuth.getInstance().getCurrentUser();
-                if (currentUser != null) {
-                    new Thread(() -> {
-                        String jsonData = LocalDataManager.getInstance(this).exportAllData(currentUser.getUid());
-                        runOnUiThread(() -> {
-                            if (jsonData == null) {
-                                Toast.makeText(this, "Failed to export data", Toast.LENGTH_SHORT).show();
-                                return;
-                            }
-
-                            try {
-                                File downloadsDir = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS);
-                                if (!downloadsDir.exists()) {
-                                    downloadsDir.mkdirs();
-                                }
-                                String fileName = "TomatoApp_Backup_" + System.currentTimeMillis() + ".json";
-                                File outFile = new File(downloadsDir, fileName);
-                                try (FileWriter writer = new FileWriter(outFile)) {
-                                    writer.write(jsonData);
-                                }
-                                Toast.makeText(this, "Exported to Downloads/" + fileName, Toast.LENGTH_LONG).show();
-                            } catch (Exception e) {
-                                Toast.makeText(this, "Failed to write backup file", Toast.LENGTH_SHORT).show();
-                            }
-                        });
-                    }).start();
-                } else {
-                    android.widget.Toast.makeText(this, "Please log in to export data", android.widget.Toast.LENGTH_SHORT).show();
-                }
-            });
-        }
-        
-        // Import Data button
-        btnImportData = findViewById(R.id.btnImportData);
-        if (btnImportData != null) {
-            btnImportData.setOnClickListener(v -> {
-                if (importDataLauncher != null) {
-                    importDataLauncher.launch(new String[]{"application/json", "text/plain", "*/*"});
-                }
-            });
-        }
-        
-        // Clear Local Data button
-        btnClearLocalData = findViewById(R.id.btnClearLocalData);
-        if (btnClearLocalData != null) {
-            btnClearLocalData.setOnClickListener(v -> {
-                new AlertDialog.Builder(this)
-                        .setTitle("Clear Local Data")
-                        .setMessage("Are you sure you want to clear all local data? This action cannot be undone.")
-                        .setPositiveButton("Clear", (dialog, which) -> {
-                            com.google.firebase.auth.FirebaseUser currentUser = com.google.firebase.auth.FirebaseAuth.getInstance().getCurrentUser();
-                            if (currentUser != null) {
-                                LocalDataManager.getInstance(this).clearAllLocalData(currentUser.getUid());
-                                android.widget.Toast.makeText(this, "Local data cleared", android.widget.Toast.LENGTH_SHORT).show();
-                            }
-                        })
-                        .setNegativeButton("Cancel", null)
-                        .show();
-            });
+        if (btnTermsAndConditions != null) {
+            btnTermsAndConditions.setOnClickListener(v ->
+                    TermsDialog.showReadOnly(this));
         }
 
         btnLogout.setOnClickListener(v -> {
@@ -374,77 +252,13 @@ public class SettingsActivity extends BaseBottomNavActivity {
                     .setMessage("Are you sure you want to logout?")
                     .setPositiveButton("Logout", (dialog, which) -> {
                         FirebaseAuth.getInstance().signOut();
-                        Intent intent = new Intent(this, Login.class);
-                        intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
-                        startActivity(intent);
-                        finish();
+                        com.android.tomatoapp.core.ui.NavigationHelper.openLoginClearingTask(this);
                     })
                     .setNegativeButton("Cancel", null)
                     .show();
         });
     }
 
-    private void setupImportLauncher() {
-        importDataLauncher = registerForActivityResult(
-                new ActivityResultContracts.OpenDocument(),
-                this::handleImportDocument
-        );
-    }
-
-    private void handleImportDocument(Uri uri) {
-        if (uri == null) {
-            return;
-        }
-
-        com.google.firebase.auth.FirebaseUser currentUser = com.google.firebase.auth.FirebaseAuth.getInstance().getCurrentUser();
-        if (currentUser == null) {
-            Toast.makeText(this, "Please log in to import data", Toast.LENGTH_SHORT).show();
-            return;
-        }
-
-        new Thread(() -> {
-            try {
-                StringBuilder builder = new StringBuilder();
-                try (BufferedReader reader = new BufferedReader(new InputStreamReader(getContentResolver().openInputStream(uri)))) {
-                    String line;
-                    while ((line = reader.readLine()) != null) {
-                        builder.append(line);
-                    }
-                }
-
-                boolean imported = LocalDataManager.getInstance(this).importAllData(this, currentUser.getUid(), builder.toString());
-                runOnUiThread(() -> {
-                    if (imported) {
-                        Toast.makeText(this, "Data imported successfully", Toast.LENGTH_LONG).show();
-                        recreate();
-                    } else {
-                        Toast.makeText(this, "Failed to import data", Toast.LENGTH_SHORT).show();
-                    }
-                });
-            } catch (Exception e) {
-                runOnUiThread(() -> Toast.makeText(this, "Failed to import data", Toast.LENGTH_SHORT).show());
-            }
-        }).start();
-    }
-    
-    private void showLanguageDialog() {
-        String[] languages = {"English", "Filipino"};
-        String currentLanguage = SettingsPreferences.getLanguage(this);
-        int selectedIndex = currentLanguage.equals(SettingsPreferences.LANGUAGE_ENGLISH) ? 0 : 1;
-        
-        new AlertDialog.Builder(this)
-                .setTitle("Select Language")
-                .setSingleChoiceItems(languages, selectedIndex, (dialog, which) -> {
-                    String selected = which == 0 ? SettingsPreferences.LANGUAGE_ENGLISH : SettingsPreferences.LANGUAGE_FILIPINO;
-                    SettingsPreferences.setLanguage(this, selected);
-                    editTextLanguage.setText(languages[which]);
-                    backupSettingsWithRestart();
-                    dialog.dismiss();
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
-    }
-    
     private void showThemeDialog() {
         String[] themes = {"Light", "Dark", "System"};
         String currentTheme = SettingsPreferences.getTheme(this);
@@ -462,38 +276,8 @@ public class SettingsActivity extends BaseBottomNavActivity {
                     
                     SettingsPreferences.setTheme(this, selected);
                     editTextTheme.setText(themes[which]);
-                    backupSettingsWithRestart();
-                    dialog.dismiss();
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
-    }
-    
-    private void showCultivarDialog() {
-        List<String> cultivarList = new ArrayList<>();
-        cultivarList.add("None");
-        for (String cultivar : cultivars) {
-            cultivarList.add(cultivar);
-        }
-        
-        String currentCultivar = SettingsPreferences.getDefaultCultivar(this);
-        int selectedIndex = 0;
-        if (!currentCultivar.isEmpty()) {
-            for (int i = 0; i < cultivarList.size(); i++) {
-                if (cultivarList.get(i).equals(currentCultivar)) {
-                    selectedIndex = i;
-                    break;
-                }
-            }
-        }
-        
-        new AlertDialog.Builder(this)
-                .setTitle("Select Default Cultivar")
-                .setSingleChoiceItems(cultivarList.toArray(new String[0]), selectedIndex, (dialog, which) -> {
-                    String selected = which == 0 ? "" : cultivarList.get(which);
-                    SettingsPreferences.setDefaultCultivar(this, selected);
-                    editTextDefaultCultivar.setText(which == 0 ? "None" : selected);
                     backupSettings();
+                    SettingsPreferences.applyNightMode(this);
                     dialog.dismiss();
                 })
                 .setNegativeButton("Cancel", null)
@@ -511,24 +295,6 @@ public class SettingsActivity extends BaseBottomNavActivity {
                     String selected = which == 0 ? SettingsPreferences.WEATHER_UNIT_CELSIUS : SettingsPreferences.WEATHER_UNIT_FAHRENHEIT;
                     SettingsPreferences.setWeatherUnit(this, selected);
                     editTextWeatherUnit.setText(units[which]);
-                    backupSettings();
-                    dialog.dismiss();
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
-    }
-    
-    private void showMeasurementUnitDialog() {
-        String[] units = {"Metric", "Hectare"};
-        String currentUnit = SettingsPreferences.getMeasurementUnit(this);
-        int selectedIndex = currentUnit.equals(SettingsPreferences.MEASUREMENT_UNIT_HECTARE) ? 1 : 0;
-        
-        new AlertDialog.Builder(this)
-                .setTitle("Select Measurement Unit")
-                .setSingleChoiceItems(units, selectedIndex, (dialog, which) -> {
-                    String selected = which == 0 ? SettingsPreferences.MEASUREMENT_UNIT_METRIC : SettingsPreferences.MEASUREMENT_UNIT_HECTARE;
-                    SettingsPreferences.setMeasurementUnit(this, selected);
-                    editTextMeasurementUnit.setText(units[which]);
                     backupSettings();
                     dialog.dismiss();
                 })
@@ -642,29 +408,6 @@ public class SettingsActivity extends BaseBottomNavActivity {
             LocalDataManager.getInstance(this).syncSettingsToLocal(this, currentUser.getUid());
         }
     }
-
-    private void backupSettingsWithRestart() {
-        backupSettings();
-        promptAppRestart();
-    }
-
-    private void promptAppRestart() {
-        new AlertDialog.Builder(this)
-                .setTitle("Restart Required")
-                .setMessage("The app needs to restart to apply your language or theme changes. Restart now?")
-                .setPositiveButton("Restart", (dialog, which) -> restartApp())
-                .setNegativeButton("Later", null)
-                .show();
-    }
-
-    private void restartApp() {
-        Intent launchIntent = getPackageManager().getLaunchIntentForPackage(getPackageName());
-        if (launchIntent != null) {
-            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
-            startActivity(launchIntent);
-        }
-        finishAffinity();
-    }
     
     @Override
     public void onRequestPermissionsResult(int requestCode,
@@ -689,4 +432,3 @@ public class SettingsActivity extends BaseBottomNavActivity {
         }
     }
 }
-

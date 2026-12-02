@@ -102,7 +102,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:minHeight="500dp"
-            app:cardBackgroundColor="@color/white"
+            app:cardBackgroundColor="@color/surface"
             app:cardElevation="8dp"
             app:cardCornerRadius="28dp"
             app:strokeWidth="0dp">
@@ -120,13 +120,13 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="⚠ Moderate Severity"
-                    android:textColor="#B45309"
+                    android:textColor="@color/orange_text"
                     android:textSize="11sp"
                     android:textStyle="bold"
                     android:paddingHorizontal="12dp"
                     android:paddingVertical="5dp"
                     android:background="@drawable/bg_pill_input"
-                    android:backgroundTint="#FEF3E2"
+                    android:backgroundTint="@color/orange_light"
                     android:layout_marginBottom="12dp" />
 
                 <TextView
@@ -183,7 +183,7 @@
                             android:text="Symptoms"
                             android:textSize="10sp"
                             android:textStyle="bold"
-                            android:textColor="@color/green"
+                            android:textColor="@color/green_text"
                             android:layout_marginTop="2dp" />
                     </LinearLayout>
 
@@ -403,7 +403,7 @@
                             android:layout_marginEnd="10dp"
                             app:cardCornerRadius="8dp"
                             app:cardElevation="0dp"
-                            app:cardBackgroundColor="#E8F4FF"
+                            app:cardBackgroundColor="@color/blue_light"
                             app:strokeWidth="0dp">
                             <TextView
                                 android:layout_width="match_parent"
@@ -441,7 +441,7 @@
                         android:layout_marginStart="42dp"
                         android:layout_marginBottom="12dp"
                         android:visibility="gone"
-                        app:cardBackgroundColor="#FEF3E2"
+                        app:cardBackgroundColor="@color/orange_light"
                         app:cardCornerRadius="12dp"
                         app:cardElevation="0dp"
                         app:strokeWidth="0dp">
@@ -466,7 +466,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="10dp"
                                 android:text="Go to Prevention"
-                                android:textColor="@android:color/black"
+                                android:textColor="@color/text"
                                 android:backgroundTint="@color/fresh_green" />
                         </LinearLayout>
                     </com.google.android.material.card.MaterialCardView>
@@ -505,7 +505,7 @@
                             android:layout_marginEnd="10dp"
                             app:cardCornerRadius="8dp"
                             app:cardElevation="0dp"
-                            app:cardBackgroundColor="#F0E8FF"
+                            app:cardBackgroundColor="@color/purple_light"
                             app:strokeWidth="0dp">
                             <TextView
                                 android:layout_width="match_parent"
@@ -553,7 +553,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_alignParentBottom="true"
-        android:background="@color/white"
+        android:background="@color/surface"
         app:menu="@menu/menu_bottom_nav"
         app:itemIconTint="@color/nav_selected"
         app:itemTextColor="@color/nav_selected"

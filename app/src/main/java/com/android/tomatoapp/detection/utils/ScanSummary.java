@@ -47,6 +47,13 @@ public final class ScanSummary {
     public static ScanSummary of(String title, String description, String accuracy) {
         String raw = title == null ? "" : title.trim();
         String normalized = raw.contains("___") ? LeafLabels.pretty(raw) : raw;
+        if (!ScanResultReader.isFruitResult(normalized, description)) {
+            if ("Healthy Tomato".equals(normalized)) {
+                normalized = "Healthy Tomato Leaf";
+            } else if ("Not a Tomato".equalsIgnoreCase(normalized)) {
+                normalized = "Not a Tomato Leaf";
+            }
+        }
         ScanResultReader.Kind kind = ScanResultReader.kindFrom(normalized, description);
 
         String scanType;
@@ -78,15 +85,21 @@ public final class ScanSummary {
         String ripeness = ripenessStage(description);
         String ripenessConfidence = ripeness.isEmpty() || accuracy == null ? "" : accuracy;
 
-        String contagious = "Unknown";
-        String severity = "Unknown";
-        Matcher finding = FINDING.matcher(ScanResultReader.findingTypeLine(normalized, description));
-        if (finding.find()) {
-            contagious = finding.group(1).trim();
-            severity = finding.group(2).trim();
-        }
-        if (kind == ScanResultReader.Kind.UNCERTAIN || kind == ScanResultReader.Kind.UNKNOWN) {
+        String contagious = "";
+        String severity = "";
+        if (kind == ScanResultReader.Kind.HEALTHY) {
+            // Healthy fruit/leaf: no contagious or severity findings.
+        } else {
             contagious = "Unknown";
+            severity = "Unknown";
+            Matcher finding = FINDING.matcher(ScanResultReader.findingTypeLine(normalized, description));
+            if (finding.find()) {
+                contagious = finding.group(1).trim();
+                severity = finding.group(2).trim();
+            }
+            if (kind == ScanResultReader.Kind.UNCERTAIN || kind == ScanResultReader.Kind.UNKNOWN) {
+                contagious = "Unknown";
+            }
         }
 
         return new ScanSummary(

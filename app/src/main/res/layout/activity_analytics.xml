@@ -115,7 +115,7 @@
                         android:layout_marginEnd="6dp"
                         app:cardCornerRadius="12dp"
                         app:cardElevation="2dp"
-                        app:cardBackgroundColor="@color/white">
+                        app:cardBackgroundColor="@color/surface">
                         <LinearLayout
                             android:id="@+id/exportRow"
                             android:layout_width="match_parent"
@@ -125,7 +125,7 @@
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="TOTAL PROFIT (SAVED)"
+                                android:text="PROJECTED NET INCOME (SAVED)"
                                 android:textColor="@color/muted"
                                 android:textSize="10sp"
                                 android:textStyle="bold" />
@@ -148,7 +148,7 @@
                         android:layout_marginStart="6dp"
                         app:cardCornerRadius="12dp"
                         app:cardElevation="2dp"
-                        app:cardBackgroundColor="@color/white">
+                        app:cardBackgroundColor="@color/surface">
                         <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
@@ -181,7 +181,7 @@
                     android:layout_marginBottom="16dp"
                     app:cardCornerRadius="16dp"
                     app:cardElevation="2dp"
-                    app:cardBackgroundColor="@color/white">
+                    app:cardBackgroundColor="@color/surface">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -303,7 +303,7 @@
                                 android:layout_marginBottom="16dp"
                                 app:cardCornerRadius="12dp"
                                 app:cardElevation="2dp"
-                                app:cardBackgroundColor="@color/white">
+                                app:cardBackgroundColor="@color/surface">
                                 <LinearLayout
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
@@ -312,7 +312,7 @@
                                     <TextView
                                         android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
-                                        android:text="💰 Profit per Hectare (₱/ha)"
+                                        android:text="💰 Projected Net Income per Hectare (₱/ha)"
                                         android:textStyle="bold"
                                         android:textColor="@color/text_primary"
                                         android:textSize="15sp"
@@ -331,7 +331,7 @@
                                 android:layout_marginBottom="16dp"
                                 app:cardCornerRadius="12dp"
                                 app:cardElevation="2dp"
-                                app:cardBackgroundColor="@color/white">
+                                app:cardBackgroundColor="@color/surface">
                                 <LinearLayout
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
@@ -361,7 +361,7 @@
                         android:layout_height="wrap_content"
                         app:cardCornerRadius="16dp"
                         app:cardElevation="2dp"
-                        app:cardBackgroundColor="@color/white"
+                        app:cardBackgroundColor="@color/surface"
                         android:visibility="gone">
                         <LinearLayout
                             android:layout_width="match_parent"
@@ -409,7 +409,7 @@
                         android:layout_marginBottom="12dp"
                         app:cardCornerRadius="12dp"
                         app:cardElevation="2dp"
-                        app:cardBackgroundColor="@color/white">
+                        app:cardBackgroundColor="@color/surface">
 
                         <LinearLayout
                             android:layout_width="match_parent"
@@ -502,7 +502,7 @@
                         android:visibility="gone"
                         app:cardCornerRadius="12dp"
                         app:cardElevation="2dp"
-                        app:cardBackgroundColor="@color/white">
+                        app:cardBackgroundColor="@color/surface">
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
@@ -522,7 +522,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_alignParentBottom="true"
-        android:background="@color/white"
+        android:background="@color/surface"
         app:menu="@menu/menu_bottom_nav"
         app:itemIconTint="@color/nav_selected"
         app:itemTextColor="@color/nav_selected"

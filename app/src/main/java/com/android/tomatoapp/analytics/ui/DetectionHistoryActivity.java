@@ -21,6 +21,7 @@ import com.android.tomatoapp.core.ui.BaseBottomNavActivity;
 import com.android.tomatoapp.detection.data.DetectionHistoryManager;
 import com.android.tomatoapp.detection.ui.DetectionResults;
 import com.android.tomatoapp.detection.utils.ScanResultReader;
+import com.android.tomatoapp.detection.utils.ScanSummary;
 import com.android.tomatoapp.settings.data.SettingsPreferences;
 import com.google.android.material.card.MaterialCardView;
 
@@ -32,6 +33,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
 import java.util.Locale;
+import androidx.core.content.ContextCompat;
 
 public class DetectionHistoryActivity extends BaseBottomNavActivity {
 
@@ -130,7 +132,7 @@ public class DetectionHistoryActivity extends BaseBottomNavActivity {
             chip.setCardBackgroundColor(getResources().getColor(R.color.tomato_red, getTheme()));
             chip.setStrokeWidth(0);
         } else {
-            chip.setCardBackgroundColor(getResources().getColor(R.color.white, getTheme()));
+            chip.setCardBackgroundColor(ContextCompat.getColor(this, R.color.surface));
             chip.setStrokeWidth(1);
         }
     }
@@ -215,8 +217,8 @@ public class DetectionHistoryActivity extends BaseBottomNavActivity {
                 String cultivar   = entry.optString("cultivar", getString(R.string.detection_cultivar_unspecified));
                 int phase         = entry.optInt("phase", 0);
 
-                // Title
-                holder.title.setText(disease);
+                ScanSummary summary = ScanSummary.of(disease, description, accuracy);
+                holder.title.setText(summary.normalizedTitle.isEmpty() ? disease : summary.normalizedTitle);
 
                 // Description snippet
                 if (!description.isEmpty()) {
@@ -257,7 +259,7 @@ public class DetectionHistoryActivity extends BaseBottomNavActivity {
 
                 // Scan-type tag. Fruit Cracking is a fruit condition, not a ripeness scan.
                 if (holder.scanTypeText != null) {
-                    holder.scanTypeText.setText(ScanResultReader.scanTypeTag(disease, description));
+                    holder.scanTypeText.setText(summary.scanType);
                 }
 
                 ScanResultReader.Kind kind = ScanResultReader.kindFrom(disease, description);
@@ -281,13 +283,13 @@ public class DetectionHistoryActivity extends BaseBottomNavActivity {
                     case ROTTEN:
                     case UNKNOWN:
                         accentColor = getResources().getColor(R.color.muted, getTheme());
-                        tagColor = getResources().getColor(R.color.white, getTheme());
+                        tagColor = getResources().getColor(R.color.surface, getTheme());
                         textColor = getResources().getColor(R.color.muted, getTheme());
                         statusLabel = kind == ScanResultReader.Kind.ROTTEN ? "Rotten" : "Uncertain";
                         break;
                     case UNCERTAIN:
                         accentColor = getResources().getColor(R.color.muted, getTheme());
-                        tagColor = getResources().getColor(R.color.white, getTheme());
+                        tagColor = getResources().getColor(R.color.surface, getTheme());
                         textColor = getResources().getColor(R.color.muted, getTheme());
                         statusLabel = "Unconfirmed";
                         break;
@@ -476,9 +478,4 @@ public class DetectionHistoryActivity extends BaseBottomNavActivity {
         isResumingFromOtherActivity = true;
     }
 
-    @Override
-    public boolean onSupportNavigateUp() {
-        finish();
-        return true;
-    }
 }
