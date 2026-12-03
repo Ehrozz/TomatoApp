@@ -5,8 +5,9 @@ import java.time.temporal.ChronoUnit;
 import java.util.Locale;
 
 public final class TaskKnowledgeBase {
+    /** Short citation labels shown in Daily Task guides. */
     public static final String[] REFERENCES = {
-            "R1 Philippine Council for Agriculture, Forestry and Natural Resources Research and Development. (n.d.). Tomato production guide (Information Bulletin No. 157). Reproduced by DA Region IV-B (MiMaRoPa).",
+            "R1 PCAARRD. (n.d.). Tomato production guide (Information Bulletin No. 157). Reproduced by DA Region IV-B (MiMaRoPa).",
             "R2 Pilipinas Kaneko Seeds. (n.d.-a). Production guide (English).",
             "R3 Pilipinas Kaneko Seeds. (n.d.). Tomato varieties.",
             "R4 DA Bureau of Plant Industry. (2025, January 20). Organic tomato seed production.",
@@ -14,6 +15,18 @@ public final class TaskKnowledgeBase {
             "R6 Agricultural Training Institute Region VII. (n.d.). Techno guide on organic tomato production.",
             "R7 ATI Cordillera Administrative Region. (2022). Tomato production (for urban and home gardening).",
             "R8 Agriculture Monthly. (2023, October 7). Tomato production guide."
+    };
+
+    /** Public URLs matching R1–R8 (1-based index via array offset). */
+    public static final String[] REFERENCE_URLS = {
+            "https://ati2.da.gov.ph/e-extension/content/sites/default/files/2023-03/Tomato.pdf",
+            "https://pilkanekoseeds.com.ph/production-guide-english/",
+            "https://pilkanekoseeds.com.ph/category/solanaceous/tomato/",
+            "https://buplant.da.gov.ph/production-guide/",
+            "https://cagayanvalley.da.gov.ph/wp-content/uploads/2018/02/Tomato.pdf",
+            "https://orminagri.com/wp-content/uploads/2023/09/Organic-Tomato-Production.pdf",
+            "https://ati2.da.gov.ph/ati-car/content/sites/default/files/2022-12/urban_agriculture_for_lowland.pdf",
+            "https://agriculture.com.ph/2023/10/07/tomato-production-guide/"
     };
 
     private TaskKnowledgeBase() {}
@@ -33,117 +46,117 @@ public final class TaskKnowledgeBase {
         switch (key) {
             case "plow":
                 why = "Deep, thorough plowing improves soil conditions for planting and root development.";
-                sources = "";
+                sources = sources(1, 5, 8);
                 break;
             case "harrow":
                 why = "Harrowing breaks clods and creates a more uniform seedbed.";
-                sources = "";
+                sources = sources(1, 5, 8);
                 break;
             case "sow":
                 why = "Proper sowing gives seedlings a controlled start before transplanting.";
-                sources = "";
+                sources = sources(1, 4, 5, 8);
                 break;
             case "milestone-seeds":
             case "milestone-sowing":
                 why = "Recording the seed and sowing stage helps plan transplant timing.";
-                sources = "";
+                sources = sources(1, 4, 5, 8);
                 break;
             case "seedling-water":
                 why = "Consistent moisture supports seedling establishment without waterlogging.";
-                sources = "";
+                sources = sources(1, 5, 6, 8);
                 break;
             case "harden":
                 why = "Gradual hardening reduces transplant shock and helps seedlings adjust outdoors.";
-                sources = "";
+                sources = sources(1, 5, 8);
                 break;
             case "land-preparation":
                 why = "Well-prepared land provides a suitable base for roots and drainage.";
-                sources = "";
+                sources = sources(1, 5, 8);
                 break;
             case "land-water":
                 why = "Timely irrigation maintains usable soil moisture during land preparation.";
-                sources = "";
+                sources = sources(1, 5, 8);
                 break;
             case "beds":
                 why = "Raised beds improve drainage and create a defined planting zone.";
-                sources = "";
+                sources = sources(1, 5, 7, 8);
                 break;
             case "mulch":
             case "mulch-care-4":
                 why = "Mulch conserves soil moisture and suppresses weeds.";
-                sources = "";
+                sources = sources(1, 5, 6, 8);
                 break;
             case "transplant":
             case "milestone-transplant":
                 why = "Timely transplanting supports recovery, establishment, and early growth.";
-                sources = "";
+                sources = sources(1, 5, 7, 8);
                 break;
             case "trellis-install":
             case "trellis-adjust":
                 why = "Trellising in the second week after transplanting supports the canopy. Install the stakes, tie plants gently, and replace weak supports.";
-                sources = "";
+                sources = sources(1, 2, 8);
                 break;
             case "basal-fertilizer":
                 why = "Basal fertilizer supplies nutrients at planting and supports early establishment.";
-                sources = "";
+                sources = sources(1, 5, 6, 8);
                 break;
             case "side-dress-1":
             case "side-dress-2":
             case "side-dress-3":
             case "side-dress-4":
                 why = "Side-dressing places nutrients where developing plants can use them.";
-                sources = "";
+                sources = sources(1, 5, 6, 8);
                 break;
             case "water-2":
             case "water-3":
             case "water-4":
             case "water-5":
                 why = "Regular, even watering reduces moisture stress and supports healthy growth.";
-                sources = "";
+                sources = sources(1, 5, 6, 8);
                 break;
             case "weed-2":
                 why = "Early weed control limits competition for water, nutrients, and light.";
-                sources = "";
+                sources = sources(1, 5, 8);
                 break;
             case "monitor-2":
             case "monitor-3":
             case "monitor-4":
             case "monitor-5":
                 why = "Regular scanning catches pests and disease early.";
-                sources = "";
+                sources = sources(1, 5, 8);
                 break;
             case "prune-2":
             case "prune-3":
             case "prune-4":
                 why = "Pruning improves airflow and helps keep the canopy manageable.";
-                sources = "";
+                sources = sources(1, 2, 8);
                 break;
             case "hilling":
                 why = "Hilling supports the plant base and reduces the exposed root area.";
-                sources = "";
+                sources = sources(1, 5);
                 break;
             case "cleanup-5":
                 why = "End-of-crop cleanup removes residues that may carry pests or disease forward.";
-                sources = "";
+                sources = sources(1, 5);
                 break;
             case "harvest-guidance":
                 why = "Careful harvesting reduces damage and helps mature fruit retain quality.";
-                sources = "";
+                sources = sources(1, 5, 8);
                 break;
             case "postharvest-handling":
                 why = "Prompt, careful handling limits physical damage and quality loss after harvest.";
-                sources = "";
+                sources = sources(1, 5, 8);
                 break;
             case "stop-indicator":
                 why = "Recording the crop stop point preserves a clear record of the completed program.";
-                sources = "";
+                sources = sources(1, 5, 8);
                 break;
             case "phase1-transition":
             case "phase2-transition":
             case "phase3-transition":
             case "phase4-transition":
                 why = "Phase transitions align the next work with the crop's current stage.";
-                sources = "";
+                sources = sources(1, 5, 8);
                 break;
             default:
                 return null;
@@ -198,8 +211,24 @@ public final class TaskKnowledgeBase {
                     .append(" days since sowing vs 25-30 days; 3-5 true leaves");
         }
 
-        result.append("\nSources: ").append(sources);
+        result.append("\nSources:\n").append(sources);
         return result.toString();
+    }
+
+    /** Builds "Rn citation\nurl" lines for the given 1-based reference numbers. */
+    private static String sources(int... refs) {
+        StringBuilder sb = new StringBuilder();
+        for (int ref : refs) {
+            int index = ref - 1;
+            if (index < 0 || index >= REFERENCES.length) continue;
+            if (sb.length() > 0) sb.append('\n');
+            sb.append(REFERENCES[index]);
+            if (index < REFERENCE_URLS.length && REFERENCE_URLS[index] != null
+                    && !REFERENCE_URLS[index].isEmpty()) {
+                sb.append('\n').append(REFERENCE_URLS[index]);
+            }
+        }
+        return sb.toString();
     }
 
     private static double[] estimatedPlants(double areaHa, String growthHabit) {

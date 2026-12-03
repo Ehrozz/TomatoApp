@@ -9,6 +9,7 @@ import android.os.Bundle;
 import android.util.Log;
 import android.view.MenuItem;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -118,6 +119,16 @@ public class MainActivity extends BaseBottomNavActivity {
 
     // Charts
     private com.github.mikephil.charting.charts.HorizontalBarChart expensesBarChart;
+    private TextView expensesOverviewExpand;
+    private TextView expensesOverviewHint;
+    private TextView expensesOverviewSelected;
+    private boolean expensesOverviewExpanded;
+    private int expensesOverviewBarCount;
+    private List<String> expensesOverviewLabels = new ArrayList<>();
+    private static final int EXPENSES_VISIBLE_BARS_COLLAPSED = 5;
+    private static final int EXPENSES_VISIBLE_BARS_EXPANDED = 9;
+    private static final int EXPENSES_CHART_HEIGHT_COLLAPSED_DP = 320;
+    private static final int EXPENSES_CHART_HEIGHT_EXPANDED_DP = 440;
 
     private FusedLocationProviderClient fusedLocationClient;
     private static final int REQ_LOCATION = 2001;
@@ -250,6 +261,15 @@ public class MainActivity extends BaseBottomNavActivity {
             maybeStartTutorial();
             
             expensesBarChart = findViewById(R.id.expensesBarChart);
+            expensesOverviewExpand = findViewById(R.id.expensesOverviewExpand);
+            expensesOverviewHint = findViewById(R.id.expensesOverviewHint);
+            expensesOverviewSelected = findViewById(R.id.expensesOverviewSelected);
+            if (expensesOverviewExpand != null) {
+                expensesOverviewExpand.setOnClickListener(v -> {
+                    expensesOverviewExpanded = !expensesOverviewExpanded;
+                    applyExpensesOverviewViewport();
+                });
+            }
             setupExpensesOverviewChart();
         }
 
@@ -854,6 +874,11 @@ public class MainActivity extends BaseBottomNavActivity {
         }
 
         tutorialRequested = true;
+        // Consume first-open eligibility before the delay so leaving Home early
+        // does not cause the tour to reappear on every later open.
+        if (!forceStart) {
+            TutorialManager.markTutorialCompleted(this, user.getUid());
+        }
         new Handler(Looper.getMainLooper()).postDelayed(() -> {
             if (!isFinishing() && !isDestroyed()) {
                 TutorialManager.startTutorial(this, user.getUid());
@@ -979,13 +1004,19 @@ public class MainActivity extends BaseBottomNavActivity {
         programsRef.addValueEventListener(new ValueEventListener() {
             @Override
             public void onDataChange(@NonNull DataSnapshot snapshot) {
-                // Aggregate expenses by cultivar
-                java.util.TreeMap<String, Double> cultivarTotals = new java.util.TreeMap<>();
+                // Collect every work program first so WP # matches list order.
+                List<ProgramExpenseRow> allPrograms = new ArrayList<>();
 
                 for (DataSnapshot programSnapshot : snapshot.getChildren()) {
+                    String programId = programSnapshot.getKey();
+                    if (programId == null || programId.isEmpty()) continue;
+
                     String cultivar = programSnapshot.child("cultivarName").getValue(String.class);
                     if (cultivar == null) cultivar = programSnapshot.child("cultivar").getValue(String.class);
-                    if (cultivar == null) continue;
+                    if (cultivar == null || cultivar.trim().isEmpty()) cultivar = "Unknown";
+
+                    String startingDate = programSnapshot.child("startingDate").getValue(String.class);
+                    if (startingDate == null) startingDate = "";
 
                     double programDailyTotal = 0;
                     DataSnapshot dailyExpensesSnapshot = programSnapshot.child("dailyExpenses");
@@ -998,18 +1029,44 @@ public class MainActivity extends BaseBottomNavActivity {
                         }
                     }
 
-                    Double existing = cultivarTotals.get(cultivar);
-                    double existingVal = (existing != null) ? existing : 0.0;
-                    cultivarTotals.put(cultivar, existingVal + programDailyTotal);
+                    allPrograms.add(new ProgramExpenseRow(
+                            programId, cultivar.trim(), startingDate, programDailyTotal, 0));
                 }
 
-                if (cultivarTotals.isEmpty()) {
+                // Stable work-program numbering: oldest start date first, then id.
+                java.util.Collections.sort(allPrograms, (a, b) -> {
+                    int byDate = a.startingDate.compareTo(b.startingDate);
+                    if (byDate != 0) return byDate;
+                    return a.programId.compareTo(b.programId);
+                });
+
+                // Only work programs with saved daily expenses appear in the overview.
+                List<ProgramExpenseRow> programRows = new ArrayList<>();
+                for (int i = 0; i < allPrograms.size(); i++) {
+                    ProgramExpenseRow row = allPrograms.get(i);
+                    if (row.total <= 0d) continue;
+                    programRows.add(new ProgramExpenseRow(
+                            row.programId, row.cultivar, row.startingDate, row.total, i + 1));
+                }
+
+                if (programRows.isEmpty()) {
+                    expensesOverviewBarCount = 0;
+                    expensesOverviewExpanded = false;
+                    expensesOverviewLabels = new ArrayList<>();
+                    if (expensesOverviewExpand != null) expensesOverviewExpand.setVisibility(View.GONE);
+                    if (expensesOverviewHint != null) expensesOverviewHint.setVisibility(View.GONE);
+                    if (expensesOverviewSelected != null) {
+                        expensesOverviewSelected.setText("No daily expenses logged yet");
+                    }
+                    expensesBarChart.clear();
+                    expensesBarChart.setData(null);
                     expensesBarChart.setNoDataText("No daily expenses logged yet");
                     expensesBarChart.invalidate();
+                    applyExpensesOverviewViewport();
                     return;
                 }
 
-                renderExpensesBarChart(cultivarTotals);
+                renderExpensesBarChart(programRows);
             }
 
             @Override
@@ -1027,65 +1084,287 @@ public class MainActivity extends BaseBottomNavActivity {
         return total;
     }
 
-    private void renderExpensesBarChart(java.util.TreeMap<String, Double> cultivarTotals) {
+    private void renderExpensesBarChart(List<ProgramExpenseRow> programRows) {
         if (expensesBarChart == null) return;
 
-        List<com.github.mikephil.charting.data.BarEntry> entries = new ArrayList<>();
         List<String> labels = new ArrayList<>();
-        
-        int index = 0;
-        // Reversed for better display in HorizontalBarChart (top to bottom)
-        for (java.util.Map.Entry<String, Double> entry : cultivarTotals.entrySet()) {
-            entries.add(new com.github.mikephil.charting.data.BarEntry(index, entry.getValue().floatValue()));
-            labels.add(entry.getKey());
-            index++;
+        List<Float> values = new ArrayList<>();
+        float maxValue = 0f;
+        for (ProgramExpenseRow row : programRows) {
+            float value = (float) row.total;
+            // Category label: Workprogram # (cultivar)
+            labels.add("WP " + row.number + " (" + row.cultivar + ")");
+            values.add(value);
+            if (value > maxValue) maxValue = value;
         }
 
-        com.github.mikephil.charting.data.BarDataSet dataSet = new com.github.mikephil.charting.data.BarDataSet(entries, "Total Expenses (₱)");
-        
-        // ApexCharts inspired styling: Clean solid color, no labels
-        dataSet.setColor(ContextCompat.getColor(this, R.color.sidebar_dark_green));
-        dataSet.setDrawValues(false); // Matches dataLabels: { enabled: false }
+        if (labels.isEmpty()) {
+            expensesOverviewBarCount = 0;
+            expensesOverviewExpanded = false;
+            expensesOverviewLabels = new ArrayList<>();
+            if (expensesOverviewExpand != null) expensesOverviewExpand.setVisibility(View.GONE);
+            if (expensesOverviewHint != null) expensesOverviewHint.setVisibility(View.GONE);
+            if (expensesOverviewSelected != null) {
+                expensesOverviewSelected.setText("No daily expenses logged yet");
+            }
+            expensesBarChart.clear();
+            expensesBarChart.setData(null);
+            expensesBarChart.setNoDataText("No daily expenses logged yet");
+            expensesBarChart.invalidate();
+            applyExpensesOverviewViewport();
+            return;
+        }
 
-        com.github.mikephil.charting.data.BarData barData = new com.github.mikephil.charting.data.BarData(dataSet);
-        barData.setBarWidth(0.6f);
+        // HorizontalBarChart places x=0 at the bottom; reverse so WP 1 is on top.
+        java.util.Collections.reverse(labels);
+        java.util.Collections.reverse(values);
+        expensesOverviewLabels = new ArrayList<>(labels);
+
+        List<com.github.mikephil.charting.data.BarEntry> entries = new ArrayList<>();
+        for (int i = 0; i < values.size(); i++) {
+            entries.add(new com.github.mikephil.charting.data.BarEntry(i, values.get(i)));
+        }
+
+        com.github.mikephil.charting.data.BarDataSet dataSet =
+                new com.github.mikephil.charting.data.BarDataSet(entries, "Total Expenses (₱)");
+        dataSet.setColor(ContextCompat.getColor(this, R.color.sidebar_dark_green));
+        dataSet.setHighLightColor(ContextCompat.getColor(this, R.color.tomato_red));
+        dataSet.setHighLightAlpha(180);
+        dataSet.setDrawValues(false);
+
+        com.github.mikephil.charting.data.BarData barData =
+                new com.github.mikephil.charting.data.BarData(dataSet);
+        // Keep bar thickness readable even when many programs exist; height grows instead.
+        barData.setBarWidth(0.62f);
         expensesBarChart.setData(barData);
 
-        // Chart Configuration
         expensesBarChart.getDescription().setEnabled(false);
         expensesBarChart.getLegend().setEnabled(false);
-        expensesBarChart.setExtraLeftOffset(50f); // More space for cultivar names
         expensesBarChart.setDrawGridBackground(false);
-        expensesBarChart.animateY(800, Easing.EaseOutQuart);
         expensesBarChart.setFitBars(true);
         expensesBarChart.setTouchEnabled(true);
         expensesBarChart.setScaleEnabled(false);
+        expensesBarChart.setPinchZoom(false);
+        expensesBarChart.setDoubleTapToZoomEnabled(false);
+        expensesBarChart.setHighlightPerTapEnabled(true);
+        // Let users drag bars vertically inside the chart without the Home ScrollView stealing the gesture.
+        expensesBarChart.setOnTouchListener((v, event) -> {
+            v.getParent().requestDisallowInterceptTouchEvent(true);
+            int action = event.getActionMasked();
+            if (action == android.view.MotionEvent.ACTION_UP
+                    || action == android.view.MotionEvent.ACTION_CANCEL) {
+                v.getParent().requestDisallowInterceptTouchEvent(false);
+            }
+            return false;
+        });
+        expensesBarChart.setOnChartValueSelectedListener(
+                new com.github.mikephil.charting.listener.OnChartValueSelectedListener() {
+                    @Override
+                    public void onValueSelected(com.github.mikephil.charting.data.Entry e,
+                                                com.github.mikephil.charting.highlight.Highlight h) {
+                        if (e == null || expensesOverviewSelected == null) return;
+                        int index = Math.round(e.getX());
+                        String label = (index >= 0 && index < expensesOverviewLabels.size())
+                                ? expensesOverviewLabels.get(index)
+                                : "Work program";
+                        expensesOverviewSelected.setText(
+                                label + ": " + formatExactPeso(e.getY()));
+                    }
+
+                    @Override
+                    public void onNothingSelected() {
+                        if (expensesOverviewSelected != null) {
+                            expensesOverviewSelected.setText("Tap a bar to see the exact amount");
+                        }
+                    }
+                });
+        if (expensesOverviewSelected != null) {
+            expensesOverviewSelected.setText("Tap a bar to see the exact amount");
+        }
+        // Stretch plot area; reserve space for WP labels (left) and ₱ scale (top).
+        expensesBarChart.setMinOffset(0f);
+        final float density = getResources().getDisplayMetrics().density;
+        final float leftPad = Math.max(84f, longestLabelWidthDp(labels) + 8f) * density;
+        final float topPad = 28f * density;
+        final float sidePad = 8f * density;
+        expensesBarChart.setViewPortOffsets(leftPad, topPad, sidePad, 8f * density);
+
+        expensesOverviewBarCount = labels.size();
+        applyExpensesOverviewViewport();
 
         XAxis xAxis = expensesBarChart.getXAxis();
-        xAxis.setPosition(XAxis.XAxisPosition.BOTTOM);
+        xAxis.setEnabled(true);
+        xAxis.setPosition(XAxis.XAxisPosition.BOTTOM); // left side on HorizontalBarChart
         xAxis.setDrawGridLines(false);
-        xAxis.setDrawAxisLine(true);
+        xAxis.setDrawAxisLine(false);
         xAxis.setGranularity(1f);
+        xAxis.setGranularityEnabled(true);
+        xAxis.setLabelCount(labels.size(), false);
+        xAxis.setAxisMinimum(-0.5f);
+        xAxis.setAxisMaximum(labels.size() - 0.5f);
         xAxis.setValueFormatter(new IndexAxisValueFormatter(labels));
         xAxis.setTextColor(ContextCompat.getColor(this, R.color.text));
-        xAxis.setTextSize(11f);
-        xAxis.setLabelCount(labels.size());
+        xAxis.setTextSize(10f);
+        xAxis.setXOffset(2f);
+        xAxis.setCenterAxisLabels(false);
 
-        YAxis leftAxis = expensesBarChart.getAxisLeft();
-        leftAxis.setDrawGridLines(true);
-        leftAxis.setGridColor(ContextCompat.getColor(this, R.color.border));
-        leftAxis.setTextColor(ContextCompat.getColor(this, R.color.muted));
-        leftAxis.setAxisMinimum(0f);
-        leftAxis.setLabelCount(5);
-        leftAxis.setValueFormatter(new com.github.mikephil.charting.formatter.ValueFormatter() {
+        // On HorizontalBarChart: axisLeft = TOP value scale (always visible while bars scroll).
+        expensesBarChart.getAxisRight().setEnabled(false);
+
+        YAxis valueAxis = expensesBarChart.getAxisLeft();
+        valueAxis.setEnabled(true);
+        valueAxis.setDrawGridLines(true);
+        valueAxis.setGridColor(ContextCompat.getColor(this, R.color.border));
+        valueAxis.setTextColor(ContextCompat.getColor(this, R.color.muted));
+        valueAxis.setTextSize(10f);
+        valueAxis.setAxisMinimum(0f);
+        float axisMax = nicePesoAxisMax(Math.max(maxValue * 1.05f, maxValue + 1f));
+        valueAxis.setAxisMaximum(axisMax);
+        valueAxis.setLabelCount(4, true);
+        valueAxis.setPosition(YAxis.YAxisLabelPosition.OUTSIDE_CHART);
+        valueAxis.setXOffset(2f);
+        valueAxis.setYOffset(0f);
+        valueAxis.setValueFormatter(new com.github.mikephil.charting.formatter.ValueFormatter() {
             @Override
             public String getFormattedValue(float value) {
+                if (value >= 1000f) {
+                    float thousands = value / 1000f;
+                    if (Math.abs(thousands - Math.round(thousands)) < 0.05f) {
+                        return "₱" + Math.round(thousands) + "k";
+                    }
+                    return String.format(Locale.getDefault(), "₱%.1fk", thousands);
+                }
                 return "₱" + Math.round(value);
             }
         });
 
-        expensesBarChart.getAxisRight().setEnabled(false);
+        // Re-apply offsets + visible range after layout height changes.
+        expensesBarChart.post(() -> {
+            expensesBarChart.setMinOffset(0f);
+            expensesBarChart.setViewPortOffsets(leftPad, topPad, sidePad, 8f * density);
+            applyExpensesOverviewScrollWindow();
+            expensesBarChart.invalidate();
+        });
+
+        expensesBarChart.animateY(800, Easing.EaseOutQuart);
+        expensesBarChart.notifyDataSetChanged();
         expensesBarChart.invalidate();
+    }
+
+    /** Approximate dp width for the longest WP label so left gutter stays tight. */
+    private static float longestLabelWidthDp(List<String> labels) {
+        int longest = 0;
+        for (String label : labels) {
+            if (label != null && label.length() > longest) longest = label.length();
+        }
+        // ~6.2dp per character at 10sp + small cushion.
+        return Math.min(140f, Math.max(72f, longest * 6.2f));
+    }
+
+    private static String formatExactPeso(float amount) {
+        if (Math.abs(amount - Math.round(amount)) < 0.005f) {
+            return String.format(Locale.getDefault(), "₱%,d", Math.round(amount));
+        }
+        return String.format(Locale.getDefault(), "₱%,.2f", amount);
+    }
+
+    /** Round the value axis up to a readable peso scale (1 / 2 / 5 × 10^n). */
+    private static float nicePesoAxisMax(float rawMax) {
+        if (rawMax <= 0f) return 100f;
+        double exp = Math.floor(Math.log10(rawMax));
+        double base = Math.pow(10, exp);
+        double fraction = rawMax / base;
+        double nice;
+        if (fraction <= 1d) nice = 1d;
+        else if (fraction <= 2d) nice = 2d;
+        else if (fraction <= 5d) nice = 5d;
+        else nice = 10d;
+        return (float) (nice * base);
+    }
+
+    /**
+     * Sets chart card height (collapsed/expanded) and configures drag-scroll
+     * so the ₱ axis stays pinned while bars move.
+     */
+    private void applyExpensesOverviewViewport() {
+        if (expensesBarChart == null) return;
+
+        int dataBars = Math.max(0, expensesOverviewBarCount);
+        float density = getResources().getDisplayMetrics().density;
+        int heightDp = expensesOverviewExpanded
+                ? EXPENSES_CHART_HEIGHT_EXPANDED_DP
+                : EXPENSES_CHART_HEIGHT_COLLAPSED_DP;
+        int heightPx = Math.round(heightDp * density);
+
+        ViewGroup.LayoutParams chartLp = expensesBarChart.getLayoutParams();
+        if (chartLp != null && chartLp.height != heightPx) {
+            chartLp.height = heightPx;
+            expensesBarChart.setLayoutParams(chartLp);
+        }
+
+        int visibleBars = expensesOverviewExpanded
+                ? EXPENSES_VISIBLE_BARS_EXPANDED
+                : EXPENSES_VISIBLE_BARS_COLLAPSED;
+        boolean needsScroll = dataBars > visibleBars;
+        boolean canExpand = dataBars > EXPENSES_VISIBLE_BARS_COLLAPSED;
+        if (expensesOverviewHint != null) {
+            expensesOverviewHint.setVisibility(needsScroll || canExpand ? View.VISIBLE : View.GONE);
+            if (needsScroll || canExpand) {
+                expensesOverviewHint.setText(needsScroll
+                        ? "Drag the chart up/down to see more work programs"
+                        : "Expand to show more work programs at once");
+            }
+        }
+        if (expensesOverviewExpand != null) {
+            expensesOverviewExpand.setVisibility(canExpand ? View.VISIBLE : View.GONE);
+            expensesOverviewExpand.setText(expensesOverviewExpanded ? "Collapse" : "Expand");
+        }
+
+        expensesBarChart.requestLayout();
+        applyExpensesOverviewScrollWindow();
+    }
+
+    /** Limits how many bars fit on screen; extra bars are reachable by dragging. */
+    private void applyExpensesOverviewScrollWindow() {
+        if (expensesBarChart == null) return;
+        int dataBars = Math.max(0, expensesOverviewBarCount);
+        if (dataBars <= 0 || expensesBarChart.getData() == null) {
+            expensesBarChart.setDragEnabled(false);
+            return;
+        }
+
+        int visibleBars = expensesOverviewExpanded
+                ? EXPENSES_VISIBLE_BARS_EXPANDED
+                : EXPENSES_VISIBLE_BARS_COLLAPSED;
+        if (dataBars > visibleBars) {
+            expensesBarChart.setDragEnabled(true);
+            expensesBarChart.setVisibleXRangeMaximum(visibleBars);
+            expensesBarChart.setVisibleXRangeMinimum(Math.min(3, dataBars));
+            // After reverse, highest index is at the top — start there.
+            expensesBarChart.moveViewToX(Math.max(0, dataBars - visibleBars));
+        } else {
+            expensesBarChart.setDragEnabled(false);
+            expensesBarChart.fitScreen();
+            expensesBarChart.setVisibleXRangeMaximum(Math.max(1, dataBars));
+            expensesBarChart.setVisibleXRangeMinimum(Math.max(1, dataBars));
+        }
+    }
+
+    /** One expenses-overview bar = one work program. */
+    private static final class ProgramExpenseRow {
+        final String programId;
+        final String cultivar;
+        final String startingDate;
+        final double total;
+        final int number;
+
+        ProgramExpenseRow(String programId, String cultivar, String startingDate, double total, int number) {
+            this.programId = programId;
+            this.cultivar = cultivar;
+            this.startingDate = startingDate != null ? startingDate : "";
+            this.total = total;
+            this.number = number;
+        }
     }
 
     private String getInitials(String name) {

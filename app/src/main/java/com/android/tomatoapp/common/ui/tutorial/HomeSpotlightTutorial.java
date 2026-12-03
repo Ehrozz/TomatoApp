@@ -184,6 +184,10 @@ public final class HomeSpotlightTutorial {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
 
+        // First-open only: mark completed as soon as the tour is shown so leaving
+        // mid-tour (back / nav away) does not re-show on the next Home open.
+        TutorialManager.markTutorialCompleted(activity, userId);
+
         overlayRoot.post(this::showCurrentStep);
     }
 

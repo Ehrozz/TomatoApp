@@ -21,6 +21,8 @@ import com.android.tomatoapp.R;
 import com.android.tomatoapp.common.managers.TutorialManager;
 import com.android.tomatoapp.common.ui.tutorial.ModuleSpotlightTutorial;
 import com.google.android.material.card.MaterialCardView;
+import com.google.firebase.auth.FirebaseAuth;
+import com.google.firebase.auth.FirebaseUser;
 
 public class DetectionTypeDialog extends Dialog {
 
@@ -104,6 +106,26 @@ public class DetectionTypeDialog extends Dialog {
                 tutorialHost,
                 TutorialManager.Module.SCAN,
                 null);
+    }
+
+    @Override
+    public void dismiss() {
+        // Picking a type or canceling used to tear down the overlay without
+        // persisting "seen", so the Scan tip reappeared every open.
+        if (scanTutorialStarted) {
+            markScanTipSeen();
+            ModuleSpotlightTutorial.cancelPendingAndDismissOverlay();
+        }
+        super.dismiss();
+    }
+
+    private void markScanTipSeen() {
+        FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
+        Activity activity = ModuleSpotlightTutorial.findActivity(getContext());
+        if (user == null || activity == null) {
+            return;
+        }
+        TutorialManager.markModuleTipSeen(activity, user.getUid(), TutorialManager.Module.SCAN);
     }
 
     private void setupCardClickListener(MaterialCardView card, DetectionType type) {

@@ -433,11 +433,11 @@
                 </com.google.android.material.card.MaterialCardView>
             </androidx.constraintlayout.widget.ConstraintLayout>
 
-            <!-- Expense Chart Card (Moved here) -->
+            <!-- Expense Chart Card: grows with programs; scrolls / expands when many -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/expenseChartCard"
                 android:layout_width="match_parent"
-                android:layout_height="240dp"
+                android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
                 android:layout_marginBottom="16dp"
                 app:cardCornerRadius="16dp"
@@ -446,23 +446,75 @@
 
                 <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="match_parent"
+                    android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:padding="16dp">
+                    android:paddingTop="12dp"
+                    android:paddingBottom="8dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="12dp"
+                        android:layout_marginBottom="4dp">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="📈 Expenses Overview"
+                            android:textColor="@color/text"
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/expensesOverviewExpand"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:paddingStart="8dp"
+                            android:paddingEnd="4dp"
+                            android:paddingTop="4dp"
+                            android:paddingBottom="4dp"
+                            android:text="Expand"
+                            android:textColor="@color/sidebar_dark_green"
+                            android:textSize="12sp"
+                            android:textStyle="bold"
+                            android:visibility="gone" />
+                    </LinearLayout>
 
                     <TextView
-                        android:layout_width="wrap_content"
+                        android:id="@+id/expensesOverviewHint"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="📈 Expenses Overview"
-                        android:textColor="@color/text"
-                        android:textSize="13sp"
-                        android:textStyle="bold"
-                        android:layout_marginBottom="12dp" />
+                        android:paddingStart="12dp"
+                        android:paddingEnd="12dp"
+                        android:layout_marginBottom="2dp"
+                        android:text="Scroll inside the chart for more work programs"
+                        android:textColor="@color/muted"
+                        android:textSize="11sp"
+                        android:visibility="gone" />
 
+                    <TextView
+                        android:id="@+id/expensesOverviewSelected"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="12dp"
+                        android:layout_marginBottom="6dp"
+                        android:text="Tap a bar to see the exact amount"
+                        android:textColor="@color/sidebar_dark_green"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <!-- Fixed-height chart: bars scroll inside MPAndroidChart so the ₱ axis stays visible. -->
                     <com.github.mikephil.charting.charts.HorizontalBarChart
                         android:id="@+id/expensesBarChart"
                         android:layout_width="match_parent"
-                        android:layout_height="match_parent" />
+                        android:layout_height="320dp"
+                        android:layout_marginBottom="4dp"
+                        android:minHeight="320dp" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 

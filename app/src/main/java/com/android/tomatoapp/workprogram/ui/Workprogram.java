@@ -81,7 +81,7 @@ public class Workprogram extends BaseBottomNavActivity {
 
     private static final String TAG = "Workprogram";
     private static final int DAILY_TASK_REQUEST = 4101;
-    private static final boolean UNLOCK_ALL_DATES = true;
+    private static final boolean UNLOCK_ALL_DATES = false;
 
     private View cultivarCard;
     private Spinner cultivarSpinner;
@@ -163,6 +163,9 @@ public class Workprogram extends BaseBottomNavActivity {
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_workprogram);
+
+        // Drop any leftover demo clock so calendar/access use the device date.
+        AppClock.clearOverride(this);
 
         // Bottom Navigation setup
         setupBottomNavigation();

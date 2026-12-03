@@ -2,6 +2,8 @@ package com.android.tomatoapp.task.ui;
 
 import android.app.DatePickerDialog;
 import android.content.Intent;
+import android.text.util.Linkify;
+import android.text.method.LinkMovementMethod;
 import android.util.Log;
 import android.util.Log;
 import android.os.Bundle;
@@ -67,7 +69,7 @@ import com.android.tomatoapp.workprogram.data.ProgramHistory;
 
 public class DailyTask extends BaseBottomNavActivity {
 
-    private static final boolean UNLOCK_ALL_DATES = true;
+    private static final boolean UNLOCK_ALL_DATES = false;
 
     private TextView cultivarNameHeader, dateHeader, taskSectionTitle, taskCountText;
     private ImageView cultivarImageHeader;
@@ -1725,6 +1727,8 @@ public class DailyTask extends BaseBottomNavActivity {
                 OverdueTask item = (OverdueTask) rows.get(position);
                 holder.taskName.setText(item.name);
                 holder.taskSubtext.setText(item.detail);
+                holder.taskSubtext.setMovementMethod(null);
+                holder.taskSubtext.setLinksClickable(false);
                 holder.taskIcon.setBackground(ContextCompat.getDrawable(
                         holder.itemView.getContext(), R.drawable.circle_green));
                 holder.milestoneAction.setVisibility(View.GONE);
@@ -1768,8 +1772,9 @@ public class DailyTask extends BaseBottomNavActivity {
                 subtext += "\n" + task.details;
             }
             final boolean hasGuide = com.android.tomatoapp.task.data.TaskKnowledgeBase.has(task.id);
+            final boolean guideExpanded = hasGuide && expandedTasks.contains(taskIndex);
         if (hasGuide) {
-            if (expandedTasks.contains(taskIndex)) {
+            if (guideExpanded) {
                 String guide = com.android.tomatoapp.task.data.TaskKnowledgeBase.guide(task.id,
                         getIntent().getDoubleExtra("farmAreaHectares", 1.0), growthHabit,
                         parseDateOrNull(date), parseDateOrNull(transplantDate), parseDateOrNull(sowingDate));
@@ -1779,6 +1784,14 @@ public class DailyTask extends BaseBottomNavActivity {
             }
         }
         holder.taskSubtext.setText(subtext);
+        if (guideExpanded) {
+            Linkify.addLinks(holder.taskSubtext, Linkify.WEB_URLS);
+            holder.taskSubtext.setMovementMethod(LinkMovementMethod.getInstance());
+            holder.taskSubtext.setLinksClickable(true);
+        } else {
+            holder.taskSubtext.setMovementMethod(null);
+            holder.taskSubtext.setLinksClickable(false);
+        }
         if (hasGuide) {
             holder.itemView.setOnClickListener(v -> {
                 if (!expandedTasks.remove(taskIndex)) expandedTasks.add(taskIndex);

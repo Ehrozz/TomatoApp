@@ -31,6 +31,7 @@ import java.util.List;
 
 /**
  * First-visit tip tour for a module screen (Work Programs, Tasks, Scan, Finance, Analytics).
+ * Seen is persisted as soon as the tip is eligible, so it does not reappear on later opens.
  */
 public final class ModuleSpotlightTutorial {
 
@@ -64,6 +65,10 @@ public final class ModuleSpotlightTutorial {
 
     private int currentStep;
     private boolean running;
+
+    private static final Handler HANDLER = new Handler(Looper.getMainLooper());
+    @Nullable private static Runnable pendingStart;
+    @Nullable private static ModuleSpotlightTutorial active;
 
     private static final class Step {
         final String title;
@@ -126,13 +131,37 @@ public final class ModuleSpotlightTutorial {
             if (finishedListener != null) finishedListener.onFinished();
             return;
         }
-        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+        // Consume first-visit immediately so leaving mid-delay / mid-tour does not re-show.
+        TutorialManager.markModuleTipSeen(activity, user.getUid(), module);
+        cancelPendingStart();
+        final String uid = user.getUid();
+        pendingStart = () -> {
+            pendingStart = null;
             if (activity.isFinishing()) {
                 if (finishedListener != null) finishedListener.onFinished();
                 return;
             }
-            new ModuleSpotlightTutorial(activity, user.getUid(), module, host, finishedListener).start();
-        }, 350);
+            ModuleSpotlightTutorial tutorial =
+                    new ModuleSpotlightTutorial(activity, uid, module, host, finishedListener);
+            active = tutorial;
+            tutorial.start();
+        };
+        HANDLER.postDelayed(pendingStart, 350);
+    }
+
+    /** Cancels a pending start and removes any running overlay (seen flag already written). */
+    public static void cancelPendingAndDismissOverlay() {
+        cancelPendingStart();
+        if (active != null) {
+            active.finish(false);
+        }
+    }
+
+    private static void cancelPendingStart() {
+        if (pendingStart != null) {
+            HANDLER.removeCallbacks(pendingStart);
+            pendingStart = null;
+        }
     }
 
     @Nullable
@@ -477,6 +506,9 @@ public final class ModuleSpotlightTutorial {
     private void finish(boolean markSeen) {
         if (!running) return;
         running = false;
+        if (active == this) {
+            active = null;
+        }
         if (overlayHost != null && overlayRoot != null) {
             overlayHost.removeView(overlayRoot);
         }

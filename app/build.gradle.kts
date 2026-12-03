@@ -15,7 +15,7 @@ plugins {
  */
 val versionMajor = 2
 val versionMinor = 0
-val versionPatch = 3
+val versionPatch = 4
 
 fun Project.buildNumberOrNull(): Int? {
     val fromEnv = System.getenv("BUILD_NUMBER")?.trim()?.takeIf { it.isNotEmpty() }
