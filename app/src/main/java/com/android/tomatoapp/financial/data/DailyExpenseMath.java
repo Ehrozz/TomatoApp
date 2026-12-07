@@ -2,6 +2,9 @@ package com.android.tomatoapp.financial.data;
 
 import com.google.firebase.database.DataSnapshot;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
 /**
  * Shared parsing for work-program daily expense logs.
  * Firebase stores whole numbers as Long, so typed Double/Integer reads often return null.
@@ -68,6 +71,64 @@ public final class DailyExpenseMath {
         total += sumEquipment(dateNode.child("equipment"));
         total += sumCategory(dateNode.child("miscellaneous"), "cost");
         return total;
+    }
+
+    /** Sum one day's categories from a Room-cached expensesJson payload. */
+    public static double sumExpensesJson(String expensesJson) {
+        if (expensesJson == null || expensesJson.trim().isEmpty()) return 0.0;
+        try {
+            JSONObject root = new JSONObject(expensesJson);
+            double total = 0.0;
+            total += sumJsonCategory(root.opt("labor"), "totalCost");
+            total += sumJsonCategory(root.opt("material"), "totalCost");
+            total += sumJsonEquipment(root.opt("equipment"));
+            total += sumJsonCategory(root.opt("miscellaneous"), "cost");
+            return total;
+        } catch (Exception ignored) {
+            return 0.0;
+        }
+    }
+
+    /** Iterate labor/material/misc whether Firebase stored a list or an indexed map. */
+    public static void forEachItem(Object category, ItemConsumer consumer) {
+        if (category == null || consumer == null) return;
+        if (category instanceof JSONArray) {
+            JSONArray array = (JSONArray) category;
+            for (int i = 0; i < array.length(); i++) {
+                JSONObject item = array.optJSONObject(i);
+                if (item != null) consumer.accept(item);
+            }
+            return;
+        }
+        if (category instanceof JSONObject) {
+            JSONObject object = (JSONObject) category;
+            java.util.Iterator<String> keys = object.keys();
+            while (keys.hasNext()) {
+                JSONObject item = object.optJSONObject(keys.next());
+                if (item != null) consumer.accept(item);
+            }
+        }
+    }
+
+    public interface ItemConsumer {
+        void accept(JSONObject item);
+    }
+
+    private static double sumJsonCategory(Object category, String costKey) {
+        final double[] total = {0.0};
+        forEachItem(category, item -> total[0] += asDouble(item.opt(costKey)));
+        return total[0];
+    }
+
+    private static double sumJsonEquipment(Object equipment) {
+        final double[] total = {0.0};
+        forEachItem(equipment, item -> {
+            if (asBoolean(item.opt("isOwned"), false)) return;
+            double line = asDouble(item.opt("totalCost"));
+            if (line <= 0) line = asDouble(item.opt("cost"));
+            total[0] += line;
+        });
+        return total[0];
     }
 
     private static double sumCategory(DataSnapshot category, String costKey) {

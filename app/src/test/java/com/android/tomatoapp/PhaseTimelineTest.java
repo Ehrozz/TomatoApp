@@ -67,6 +67,27 @@ public class PhaseTimelineTest {
     }
 
     @Test
+    public void openPhase5FillsFutureUntilStop() {
+        LocalDate planting = LocalDate.of(2026, 12, 1);
+        LocalDate phase5 = LocalDate.of(2027, 1, 12);
+        PhaseTimeline open = new PhaseTimeline(
+                planting, planting.plusDays(3), planting.plusDays(25),
+                LocalDate.of(2026, 12, 29), LocalDate.of(2027, 1, 5), phase5, null);
+
+        assertEquals(phase5.plusDays(90), open.displayEnd(5, phase5.plusDays(2)));
+        assertEquals(5, open.phaseOf(phase5.plusDays(30)));
+        assertTrue(open.isOpen(5));
+
+        LocalDate stop = LocalDate.of(2027, 1, 20);
+        PhaseTimeline closed = new PhaseTimeline(
+                planting, planting.plusDays(3), planting.plusDays(25),
+                LocalDate.of(2026, 12, 29), LocalDate.of(2027, 1, 5), phase5, stop);
+        assertEquals(stop, closed.displayEnd(5, phase5.plusDays(40)));
+        assertEquals(0, closed.phaseOf(stop.plusDays(1)));
+        assertFalse(closed.isOpen(5));
+    }
+
+    @Test
     public void answeringQ1StartsTransplantTheNextDay() {
         LocalDate viewed = LocalDate.of(2026, 10, 18);
         assertEquals(viewed.plusDays(1),

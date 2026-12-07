@@ -85,7 +85,7 @@ android {
             val versionName = variant.versionName
             
             // Simplified naming: TomatoApp_v1.0.0-alpha.apk
-            output.outputFileName = "TomatoApp_v${versionName}.apk"
+            output.outputFileName = "TomatoAppDemo_v${versionName}.apk"
         }
     }
     

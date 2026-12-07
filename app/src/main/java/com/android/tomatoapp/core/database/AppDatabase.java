@@ -8,12 +8,18 @@ import androidx.room.RoomDatabase;
 import androidx.room.migration.Migration;
 import androidx.sqlite.db.SupportSQLiteDatabase;
 
+import com.android.tomatoapp.detection.data.DetectionActionDao;
+import com.android.tomatoapp.detection.data.DetectionActionEntity;
 import com.android.tomatoapp.detection.data.DetectionHistoryDao;
 import com.android.tomatoapp.detection.data.DetectionHistoryEntity;
 import com.android.tomatoapp.common.models.UserLocationDao;
 import com.android.tomatoapp.common.models.UserLocationEntity;
 import com.android.tomatoapp.financial.data.CalculationDao;
 import com.android.tomatoapp.financial.data.CalculationEntity;
+import com.android.tomatoapp.financial.data.DailyExpenseDao;
+import com.android.tomatoapp.financial.data.DailyExpenseEntity;
+import com.android.tomatoapp.financial.data.HarvestLogDao;
+import com.android.tomatoapp.financial.data.HarvestLogEntity;
 import com.android.tomatoapp.monitoring.data.PlantMonitoringDao;
 import com.android.tomatoapp.monitoring.data.PlantMonitoringEntity;
 import com.android.tomatoapp.settings.data.SettingsDao;
@@ -36,8 +42,11 @@ import com.android.tomatoapp.core.sync.SyncActionEntity;
         DetectionHistoryEntity.class,
         TaskEntity.class,
         SettingsEntity.class,
-        SyncActionEntity.class
-}, version = 10, exportSchema = false)
+        SyncActionEntity.class,
+        DailyExpenseEntity.class,
+        DetectionActionEntity.class,
+        HarvestLogEntity.class
+}, version = 15, exportSchema = false)
 public abstract class AppDatabase extends RoomDatabase {
 
     private static volatile AppDatabase INSTANCE;
@@ -97,15 +106,119 @@ public abstract class AppDatabase extends RoomDatabase {
         }
     };
 
+    /** Offline cache for workPrograms/{id}/dailyExpenses/{dateKey}. */
+    public static final Migration MIGRATION_10_11 = new Migration(10, 11) {
+        @Override
+        public void migrate(SupportSQLiteDatabase database) {
+            database.execSQL(
+                    "CREATE TABLE IF NOT EXISTS daily_expenses ("
+                            + "id TEXT NOT NULL, "
+                            + "userId TEXT, "
+                            + "programId TEXT, "
+                            + "dateKey TEXT, "
+                            + "expensesJson TEXT, "
+                            + "timestamp INTEGER NOT NULL, "
+                            + "lastUpdated INTEGER NOT NULL, "
+                            + "PRIMARY KEY(id))"
+            );
+        }
+    };
+
+    /** Follow-up tasks generated from linked disease/pest scans. */
+    public static final Migration MIGRATION_11_12 = new Migration(11, 12) {
+        @Override
+        public void migrate(SupportSQLiteDatabase database) {
+            database.execSQL(
+                    "CREATE TABLE IF NOT EXISTS detection_actions ("
+                            + "id TEXT NOT NULL, "
+                            + "userId TEXT, "
+                            + "programId TEXT, "
+                            + "detectionId TEXT, "
+                            + "diseaseLabel TEXT, "
+                            + "title TEXT, "
+                            + "details TEXT, "
+                            + "dueDate TEXT, "
+                            + "status TEXT, "
+                            + "actionKind TEXT, "
+                            + "sortOrder INTEGER NOT NULL, "
+                            + "createdAt INTEGER NOT NULL, "
+                            + "lastUpdated INTEGER NOT NULL, "
+                            + "PRIMARY KEY(id))"
+            );
+        }
+    };
+
+    /** Repeated harvest picks mapped into finance / yield totals. */
+    public static final Migration MIGRATION_12_13 = new Migration(12, 13) {
+        @Override
+        public void migrate(SupportSQLiteDatabase database) {
+            database.execSQL(
+                    "CREATE TABLE IF NOT EXISTS harvest_logs ("
+                            + "id TEXT NOT NULL, "
+                            + "userId TEXT, "
+                            + "programId TEXT, "
+                            + "logId TEXT, "
+                            + "harvestDate TEXT, "
+                            + "quantityKg REAL NOT NULL, "
+                            + "pricePerKg REAL NOT NULL, "
+                            + "income REAL NOT NULL, "
+                            + "notes TEXT, "
+                            + "timestamp INTEGER NOT NULL, "
+                            + "lastUpdated INTEGER NOT NULL, "
+                            + "PRIMARY KEY(id))"
+            );
+        }
+    };
+
+    /** Temporary column from a reverted rename; keep for upgrade path. */
+    public static final Migration MIGRATION_13_14 = new Migration(13, 14) {
+        @Override
+        public void migrate(SupportSQLiteDatabase database) {
+            database.execSQL(
+                    "ALTER TABLE work_programs ADD COLUMN actualYieldPerHa REAL NOT NULL DEFAULT 0");
+            database.execSQL(
+                    "UPDATE work_programs SET actualYieldPerHa = actualYield WHERE actualYieldPerHa = 0");
+        }
+    };
+
+    /** Revert to actualYield as the canonical harvest kg/ha field. */
+    public static final Migration MIGRATION_14_15 = new Migration(14, 15) {
+        @Override
+        public void migrate(SupportSQLiteDatabase database) {
+            boolean hasActualYield = false;
+            boolean hasActualYieldPerHa = false;
+            try (android.database.Cursor c = database.query("PRAGMA table_info(work_programs)")) {
+                int nameIdx = c.getColumnIndex("name");
+                while (c.moveToNext()) {
+                    String name = nameIdx >= 0 ? c.getString(nameIdx) : null;
+                    if ("actualYield".equals(name)) hasActualYield = true;
+                    if ("actualYieldPerHa".equals(name)) hasActualYieldPerHa = true;
+                }
+            }
+            if (!hasActualYield) {
+                database.execSQL(
+                        "ALTER TABLE work_programs ADD COLUMN actualYield REAL NOT NULL DEFAULT 0");
+            }
+            if (hasActualYieldPerHa) {
+                database.execSQL(
+                        "UPDATE work_programs SET actualYield = actualYieldPerHa"
+                                + " WHERE (actualYield = 0 OR actualYield IS NULL) AND actualYieldPerHa > 0");
+            }
+        }
+    };
+
     public abstract WorkProgramDao workProgramDao();
     public abstract PlantMonitoringDao plantMonitoringDao();
     public abstract WeatherDataDao weatherDataDao();
     public abstract CalculationDao calculationDao();
     public abstract DetectionHistoryDao detectionHistoryDao();
+    public abstract DetectionActionDao detectionActionDao();
     public abstract TaskDao taskDao();
     public abstract SettingsDao settingsDao();
     public abstract SyncActionDao syncActionDao();
     public abstract UserLocationDao userLocationDao();
+    public abstract DailyExpenseDao dailyExpenseDao();
+    public abstract HarvestLogDao harvestLogDao();
 
     public static AppDatabase getInstance(Context context) {
         if (INSTANCE == null) {
@@ -116,7 +229,12 @@ public abstract class AppDatabase extends RoomDatabase {
                                     AppDatabase.class,
                                     "tomatoapp_db"
                             )
-                            .addMigrations(MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
+                            .addMigrations(MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10,
+                                    MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14,
+                                    MIGRATION_14_15)
+                            // LocalDataManager exposes synchronous reads used from UI threads
+                            // (DailyTask, expenses, detection follow-ups).
+                            .allowMainThreadQueries()
                             .fallbackToDestructiveMigrationFrom(1, 2, 3, 4, 5)
                             .build();
                 }

@@ -8,8 +8,13 @@ import android.os.Bundle;
 import android.text.TextUtils;
 
 import com.android.tomatoapp.common.managers.AppNotificationManager;
+import com.android.tomatoapp.common.utils.AppClock;
 import com.android.tomatoapp.core.ui.MainActivity;
+import com.android.tomatoapp.monitoring.ui.PlantMonitoringActivity;
 import com.android.tomatoapp.settings.data.SettingsPreferences;
+import com.android.tomatoapp.task.ui.DailyTask;
+import com.android.tomatoapp.workprogram.data.WorkProgramEntity;
+import com.android.tomatoapp.workprogram.ui.WorkProgramSelection;
 
 import org.json.JSONObject;
 
@@ -44,23 +49,129 @@ public class NotificationReceiver extends BroadcastReceiver {
             message = GeneralUpdateScheduler.pickRandomTip(context);
         }
 
-        // In-app list always gets the entry
-        createInAppNotification(context, title, message, intent);
+        ResolvedTarget resolved = resolveTarget(context, type, intent);
+
+        // In-app list always gets the entry with real navigation extras.
+        createInAppNotification(context, type, title, message, resolved);
 
         // Tray notification is skipped during quiet hours or without permission
-        if (isQuietNow(context) || !NotificationHelper.hasPermission(context)) {
+        if (isQuietNow(context) || !NotificationHelper.canPostNotifications(context)) {
             return;
         }
 
-        PendingIntent contentIntent = buildContentIntent(context, intent);
+        PendingIntent contentIntent = com.android.tomatoapp.core.ui.NavigationHelper
+                .stackWithMain(context, resolved.intent)
+                .getPendingIntent(
+                        notificationId,
+                        PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+                );
         NotificationHelper.showNotification(
                 context, channelId, notificationId, title, message, contentIntent);
     }
 
-    private void createInAppNotification(Context context, String title, String message, Intent intent) {
-        String targetActivity = intent.getStringExtra(NotificationScheduler.EXTRA_TARGET_ACTIVITY);
-        Bundle extras = intent.getBundleExtra(NotificationScheduler.EXTRA_TARGET_EXTRAS);
+    private void createInAppNotification(Context context,
+                                         String type,
+                                         String title,
+                                         String message,
+                                         ResolvedTarget resolved) {
+        String mappedType = mapInAppType(type, resolved);
+        AppNotificationManager.AppNotification notification =
+                new AppNotificationManager.AppNotification(
+                        title != null ? title : "TomatoApp",
+                        message != null ? message : "",
+                        mappedType,
+                        resolved.targetClassName,
+                        resolved.extraJson
+                );
+        AppNotificationManager.addNotification(context, notification);
+    }
 
+    private String mapInAppType(String alarmType, ResolvedTarget resolved) {
+        if (TYPE_TASK.equals(alarmType)) {
+            return NotificationNavigation.TYPE_WORK_PROGRAM;
+        }
+        if (TYPE_MONITORING.equals(alarmType)) {
+            return NotificationNavigation.TYPE_MONITORING;
+        }
+        if (resolved.targetClassName != null
+                && resolved.targetClassName.endsWith("DailyTask")) {
+            return NotificationNavigation.TYPE_WORK_PROGRAM;
+        }
+        if (resolved.targetClassName != null
+                && resolved.targetClassName.endsWith("PlantMonitoringActivity")) {
+            return NotificationNavigation.TYPE_MONITORING;
+        }
+        return NotificationNavigation.TYPE_GENERAL;
+    }
+
+    private ResolvedTarget resolveTarget(Context context, String type, Intent alarmIntent) {
+        String targetName = alarmIntent.getStringExtra(NotificationScheduler.EXTRA_TARGET_ACTIVITY);
+        Bundle extras = alarmIntent.getBundleExtra(NotificationScheduler.EXTRA_TARGET_EXTRAS);
+        WorkProgramEntity program = NotificationNavigation.resolvePreferredProgram(context);
+        String today = AppClock.today(context).toString();
+
+        if (TYPE_TASK.equals(type)) {
+            Intent intent = NotificationNavigation.forDailyTasks(context, program);
+            JSONObject json = NotificationNavigation.programExtraData(program, today);
+            String className = intent.getComponent() != null
+                    ? intent.getComponent().getClassName()
+                    : DailyTask.class.getName();
+            if (program == null) {
+                className = WorkProgramSelection.class.getName();
+            }
+            return new ResolvedTarget(intent, className, json.toString());
+        }
+
+        if (TYPE_MONITORING.equals(type)) {
+            String programId = extras != null
+                    ? extras.getString(PlantMonitoringActivity.EXTRA_PROGRAM_ID) : null;
+            String cultivar = extras != null
+                    ? extras.getString(PlantMonitoringActivity.EXTRA_CULTIVAR) : null;
+            int phase = extras != null
+                    ? extras.getInt(PlantMonitoringActivity.EXTRA_PHASE, 1) : 1;
+            Intent intent = NotificationNavigation.forMonitoring(context, programId, cultivar, phase);
+            JSONObject json = new JSONObject();
+            try {
+                if (programId != null) json.put("programId", programId);
+                else if (program != null) json.put("programId", program.id);
+                if (cultivar != null) json.put("cultivar", cultivar);
+                else if (program != null) json.put("cultivar", program.cultivarName);
+                json.put("phase", String.valueOf(phase));
+                json.put("detectionPhase", String.valueOf(phase));
+            } catch (Exception ignored) {
+            }
+            String className = intent.getComponent() != null
+                    ? intent.getComponent().getClassName()
+                    : PlantMonitoringActivity.class.getName();
+            return new ResolvedTarget(intent, className, json.toString());
+        }
+
+        // Morning / general reminders: open today's tasks when a program exists.
+        if (TYPE_GENERAL.equals(type) && program != null
+                && looksLikeTaskReminder(alarmIntent.getStringExtra(NotificationScheduler.EXTRA_TITLE),
+                alarmIntent.getStringExtra(NotificationScheduler.EXTRA_MESSAGE))) {
+            Intent intent = NotificationNavigation.forDailyTasks(context, program);
+            return new ResolvedTarget(
+                    intent,
+                    DailyTask.class.getName(),
+                    NotificationNavigation.programExtraData(program, today).toString());
+        }
+
+        Intent targetIntent;
+        if (!TextUtils.isEmpty(targetName)) {
+            try {
+                targetIntent = new Intent(context, Class.forName(targetName));
+            } catch (ClassNotFoundException e) {
+                targetIntent = new Intent(context, MainActivity.class);
+                targetName = MainActivity.class.getName();
+            }
+        } else {
+            targetIntent = new Intent(context, MainActivity.class);
+            targetName = MainActivity.class.getName();
+        }
+        if (extras != null) {
+            targetIntent.putExtras(extras);
+        }
         JSONObject json = new JSONObject();
         if (extras != null) {
             for (String key : extras.keySet()) {
@@ -70,17 +181,18 @@ public class NotificationReceiver extends BroadcastReceiver {
                 }
             }
         }
+        return new ResolvedTarget(targetIntent,
+                targetName != null ? targetName : MainActivity.class.getName(),
+                json.toString());
+    }
 
-        // Keep the FULL class name so navigation can resolve it
-        String target = TextUtils.isEmpty(targetActivity) ? MainActivity.class.getName() : targetActivity;
-
-        AppNotificationManager.addSimpleNotification(
-                context,
-                title != null ? title : "TomatoApp",
-                message != null ? message : "",
-                target,
-                json.toString()
-        );
+    private boolean looksLikeTaskReminder(String title, String message) {
+        String blob = ((title != null ? title : "") + " " + (message != null ? message : ""))
+                .toLowerCase(java.util.Locale.US);
+        return blob.contains("task")
+                || blob.contains("farming")
+                || blob.contains("check-in")
+                || blob.contains("log");
     }
 
     private boolean isQuietNow(Context context) {
@@ -106,28 +218,15 @@ public class NotificationReceiver extends BroadcastReceiver {
         return true;
     }
 
-    private PendingIntent buildContentIntent(Context context, Intent alarmIntent) {
-        String targetName = alarmIntent.getStringExtra(NotificationScheduler.EXTRA_TARGET_ACTIVITY);
-        Bundle extras = alarmIntent.getBundleExtra(NotificationScheduler.EXTRA_TARGET_EXTRAS);
-        Intent targetIntent;
-        if (!TextUtils.isEmpty(targetName)) {
-            try {
-                targetIntent = new Intent(context, Class.forName(targetName));
-            } catch (ClassNotFoundException e) {
-                targetIntent = new Intent(context, MainActivity.class);
-            }
-        } else {
-            targetIntent = new Intent(context, MainActivity.class);
-        }
+    private static final class ResolvedTarget {
+        final Intent intent;
+        final String targetClassName;
+        final String extraJson;
 
-        if (extras != null) {
-            targetIntent.putExtras(extras);
+        ResolvedTarget(Intent intent, String targetClassName, String extraJson) {
+            this.intent = intent;
+            this.targetClassName = targetClassName;
+            this.extraJson = extraJson != null ? extraJson : "{}";
         }
-
-        return com.android.tomatoapp.core.ui.NavigationHelper.stackWithMain(context, targetIntent)
-                .getPendingIntent(
-                        (int) System.currentTimeMillis(),
-                        PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
-                );
     }
 }

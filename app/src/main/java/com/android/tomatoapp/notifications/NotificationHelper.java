@@ -4,9 +4,9 @@ import android.app.Activity;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
-import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Build;
+import android.util.Log;
 
 import androidx.core.app.ActivityCompat;
 import androidx.core.app.NotificationCompat;
@@ -20,6 +20,7 @@ import com.android.tomatoapp.R;
 public final class NotificationHelper {
 
     public static final int REQUEST_POST_NOTIFICATIONS = 4010;
+    private static final String TAG = "NotificationHelper";
 
     private NotificationHelper() {
     }
@@ -32,6 +33,17 @@ public final class NotificationHelper {
                 context,
                 android.Manifest.permission.POST_NOTIFICATIONS
         ) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    /** Permission granted and the user has not disabled app notifications. */
+    public static boolean canPostNotifications(Context context) {
+        if (context == null) return false;
+        if (!hasPermission(context)) return false;
+        try {
+            return NotificationManagerCompat.from(context).areNotificationsEnabled();
+        } catch (Exception e) {
+            return hasPermission(context);
+        }
     }
 
     public static void requestPermission(Activity activity) {
@@ -52,7 +64,12 @@ public final class NotificationHelper {
                                         String title,
                                         String message,
                                         PendingIntent contentIntent) {
+        if (context == null) return;
         NotificationChannels.ensureCreated(context);
+        if (!canPostNotifications(context)) {
+            Log.w(TAG, "Cannot post notification id=" + notificationId);
+            return;
+        }
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, channelId)
                 .setSmallIcon(R.drawable.ic_stat_notification)
@@ -60,13 +77,20 @@ public final class NotificationHelper {
                 .setContentText(message)
                 .setStyle(new NotificationCompat.BigTextStyle().bigText(message))
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setCategory(NotificationCompat.CATEGORY_ALARM)
                 .setAutoCancel(true);
 
         if (contentIntent != null) {
             builder.setContentIntent(contentIntent);
         }
 
-        NotificationManagerCompat.from(context).notify(notificationId, builder.build());
+        try {
+            NotificationManagerCompat.from(context).notify(notificationId, builder.build());
+        } catch (SecurityException e) {
+            Log.e(TAG, "POST_NOTIFICATIONS denied while showing notification", e);
+        } catch (Exception e) {
+            Log.e(TAG, "Failed to show notification", e);
+        }
     }
 
     public static void cancelNotification(Context context, int notificationId) {

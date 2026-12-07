@@ -1,9 +1,11 @@
 package com.android.tomatoapp.workprogram.data;
 
+import android.content.Context;
 import android.util.Log;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import com.android.tomatoapp.core.network.LocalDataManager;
 import com.android.tomatoapp.detection.data.DetectionHistoryManager;
 import com.android.tomatoapp.task.data.TaskModel;
 import com.android.tomatoapp.task.data.TaskSchedule;
@@ -131,9 +133,73 @@ public class WorkProgramDataHelper {
     }
 
     /**
+     * UI-only "Day X of Y" span for a work program.
+     * Prefer actual start→stop when the program has ended; otherwise use cultivar
+     * maturity as an estimate (growing the total if the program runs past it).
+     * Does not change scheduling, phase math, or ProgressCalculator.
+     */
+    public static int[] getDisplayDayProgress(@Nullable WorkProgramEntity program,
+                                              @Nullable java.time.LocalDate today) {
+        if (program == null || program.startingDate == null || program.startingDate.isEmpty()) {
+            return new int[]{0, 0};
+        }
+        try {
+            java.time.LocalDate start = java.time.LocalDate.parse(program.startingDate);
+            java.time.LocalDate now = today != null ? today : java.time.LocalDate.now();
+            java.time.LocalDate stop = null;
+            if (program.stopDate != null && !program.stopDate.isEmpty()) {
+                stop = java.time.LocalDate.parse(program.stopDate);
+            }
+
+            int estimate = getMaturityDays(program.cultivarName);
+            if (estimate <= 0) estimate = 105;
+
+            int totalDays;
+            if (stop != null && !stop.isBefore(start)) {
+                totalDays = (int) java.time.temporal.ChronoUnit.DAYS.between(start, stop) + 1;
+            } else {
+                totalDays = estimate;
+            }
+
+            java.time.LocalDate currentEnd = now;
+            if (stop != null && now.isAfter(stop)) {
+                currentEnd = stop;
+            }
+            if (currentEnd.isBefore(start)) {
+                currentEnd = start;
+            }
+            int currentDay = (int) java.time.temporal.ChronoUnit.DAYS.between(start, currentEnd) + 1;
+            currentDay = Math.max(1, currentDay);
+
+            // Ongoing programs that run past the cultivar estimate (long harvest):
+            // grow the displayed total so the label stays coherent (Day 80 of 80).
+            if (stop == null && currentDay > totalDays) {
+                totalDays = currentDay;
+            }
+            if (stop != null) {
+                currentDay = Math.min(currentDay, totalDays);
+            }
+
+            return new int[]{currentDay, Math.max(1, totalDays)};
+        } catch (RuntimeException e) {
+            Log.w(TAG, "getDisplayDayProgress failed", e);
+            return new int[]{0, 0};
+        }
+    }
+
+    /**
      * Fetch completion statistics for a specific work program.
      */
     public static void fetchCompletionStats(@Nullable String userId,
+                                            @Nullable String programId,
+                                            @Nullable String cultivarName,
+                                            @Nullable String startDate,
+                                            @NonNull CompletionStatsCallback callback) {
+        fetchCompletionStats(null, userId, programId, cultivarName, startDate, callback);
+    }
+
+    public static void fetchCompletionStats(@Nullable Context context,
+                                            @Nullable String userId,
                                             @Nullable String programId,
                                             @Nullable String cultivarName,
                                             @Nullable String startDate,
@@ -159,6 +225,7 @@ public class WorkProgramDataHelper {
             callback.onResult(stats);
             return;
         }
+        final Context appContext = context != null ? context.getApplicationContext() : null;
 
         DatabaseReference tasksRef = FirebaseDatabase.getInstance()
                 .getReference("users")
@@ -198,6 +265,11 @@ public class WorkProgramDataHelper {
                     }
                 }
 
+                if (appContext != null) {
+                    LocalDataManager manager = LocalDataManager.getInstance(appContext);
+                    stats.totalTasks += manager.countDetectionActionsForProgram(userId, programId);
+                    stats.completedTasks += manager.countCompletedDetectionActionsForProgram(userId, programId);
+                }
                 stats.completionRate = stats.totalTasks > 0
                         ? (stats.completedTasks * 100.0) / stats.totalTasks
                         : 0;
@@ -206,6 +278,14 @@ public class WorkProgramDataHelper {
 
             @Override
             public void onCancelled(@NonNull DatabaseError error) {
+                if (appContext != null) {
+                    LocalDataManager manager = LocalDataManager.getInstance(appContext);
+                    stats.totalTasks += manager.countDetectionActionsForProgram(userId, programId);
+                    stats.completedTasks += manager.countCompletedDetectionActionsForProgram(userId, programId);
+                    stats.completionRate = stats.totalTasks > 0
+                            ? (stats.completedTasks * 100.0) / stats.totalTasks
+                            : 0;
+                }
                 callback.onResult(stats);
             }
         });

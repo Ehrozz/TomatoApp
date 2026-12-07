@@ -24,7 +24,10 @@ public final class LeafLabels {
             case "Tomato___Tomato_Yellow_Leaf_Curl_Virus":
                 return "Tomato Yellow Leaf Curl Virus";
             case "Tomato___healthy":
+            case "healthy":
                 return "Healthy Tomato Leaf";
+            case "disease":
+                return "Disease";
             default:
                 break;
         }
@@ -34,7 +37,7 @@ public final class LeafLabels {
 
     /**
      * DiseaseData key for this class, matching the previous LeafDecision names.
-     * Null when the class is not a disease entry (including not-a-tomato).
+     * Null when the class is not a disease entry (including not-a-tomato and gate "disease").
      */
     public static String lookupKey(String raw) {
         if (raw == null) return null;
@@ -48,7 +51,10 @@ public final class LeafLabels {
             case "Tomato___Tomato_Yellow_Leaf_Curl_Virus":
                 return "Tomato Yellow Leaf Curl Virus (TYLCV)";
             case "Tomato___healthy":
+            case "healthy":
                 return "Healthy Tomato Leaf";
+            case "disease":
+                return null;
             default:
                 return null;
         }

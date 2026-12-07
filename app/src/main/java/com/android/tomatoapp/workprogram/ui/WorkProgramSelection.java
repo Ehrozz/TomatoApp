@@ -850,6 +850,7 @@ public class WorkProgramSelection extends BaseBottomNavActivity {
             userRef.child("routineLogs").child(programId).removeValue();
             userRef.child("plantMonitoring").child(programId).removeValue();
             userRef.child("detectionLogs").child(programId).removeValue();
+            userRef.child("detectionActions").child(programId).removeValue();
             Log.d("WorkProgramSelection", "Delete fired for " + programId);
 
             if (position >= 0 && position < items.size()) {

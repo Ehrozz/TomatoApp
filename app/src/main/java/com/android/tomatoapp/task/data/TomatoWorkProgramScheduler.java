@@ -153,7 +153,7 @@ public final class TomatoWorkProgramScheduler {
             if (input.transplantDate == null) {
                 add(result, "phase1-transition", 1, TaskTemplate.Type.NOTE, "Phase 1 Transition indicator",
                         sowing.plusDays(14), phase1End, "sow", 0, input.variety,
-                        "Answer the phase question in Daily Task to continue.");
+                        "Tap for a short summary of Phase 1, then answer the phase question to continue.");
             }
         } else {
             add(result, "land-preparation", 1, TaskTemplate.Type.MAIN,
@@ -215,7 +215,7 @@ public final class TomatoWorkProgramScheduler {
             if (input.p3 == null) {
                 add(result, "phase2-transition", 2, TaskTemplate.Type.NOTE, "Phase 2 Transition indicator",
                         transplant.plusDays(7), phase2End, "transplant", 0, input.variety,
-                        "Answer the phase question in Daily Task to continue.");
+                        "Tap for a short summary of Phase 2, then answer the phase question to continue.");
             }
 
             if (input.p3 != null) {
@@ -229,7 +229,7 @@ public final class TomatoWorkProgramScheduler {
                 if (input.p4 == null) {
                     add(result, "phase3-transition", 3, TaskTemplate.Type.NOTE, "Phase 3 Transition indicator",
                             input.p3.plusDays(7), phase3End, "transplant", 0, input.variety,
-                            "Answer the phase question in Daily Task to continue.");
+                            "Tap for a short summary of Phase 3, then answer the phase question to continue.");
                 }
             }
 
@@ -250,7 +250,7 @@ public final class TomatoWorkProgramScheduler {
                 if (input.p5 == null) {
                     add(result, "phase4-transition", 4, TaskTemplate.Type.NOTE, "Phase 4 Transition indicator",
                             input.p4.plusDays(7), phase4End, "transplant", 0, input.variety,
-                            "Answer the phase question in Daily Task to continue.");
+                            "Tap for a short summary of Phase 4, then answer the phase question to continue.");
                 }
             }
 
@@ -268,7 +268,7 @@ public final class TomatoWorkProgramScheduler {
                 addRecurring(result, "monitor-5", 5, TaskTemplate.Type.MAINTENANCE, "Pest/disease scan",
                         input.p5, scheduleThroughDate, "transplant", 3, input.variety, "Pest/disease scan: every 3 days; treat as needed.");
                 addRecurring(result, "stop-indicator", 5, TaskTemplate.Type.MILESTONE, "Have you harvested or tomato plants dies?",
-                        input.p5, scheduleThroughDate, "transplant", 14, input.variety,
+                        input.p5, scheduleThroughDate, "transplant", 7, input.variety,
                         "Check whether harvesting is completed or the plants have reached the end of their lifecycle.");
             }
         }

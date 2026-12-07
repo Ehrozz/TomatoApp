@@ -32,6 +32,7 @@ public class DetectionResults extends BaseBottomNavActivity {
     private MaterialCardView scoreTag;
     private TextView detectionContextInfo;
     private TextView detectionDescription, detectionSymptoms, detectionCure, detectionAccuracy;
+    private TextView confidenceWarningText;
     private TextView badgeNumber;
     private TextView recommendation1, recommendation2, recommendation3;
     private ImageView detectionImage;
@@ -64,6 +65,7 @@ public class DetectionResults extends BaseBottomNavActivity {
         detectionSymptoms = findViewById(R.id.detectionSymptoms);
         detectionCure = findViewById(R.id.detectionCure);
         detectionAccuracy = findViewById(R.id.detectionAccuracy);
+        confidenceWarningText = findViewById(R.id.confidenceWarningText);
         recommendation1 = findViewById(R.id.recommendation1);
         recommendation2 = findViewById(R.id.recommendation2);
         recommendation3 = findViewById(R.id.recommendation3);
@@ -281,13 +283,25 @@ public class DetectionResults extends BaseBottomNavActivity {
                 }
             }
 
-            // Set accuracy with enhanced display
-            String acc = intent.getStringExtra("accuracy");
+            // Confidence warning stays on the Findings card (near the verdict).
             String confidenceWarning = intent.getStringExtra("confidenceWarning");
-            
+            if (confidenceWarningText != null) {
+                if (confidenceWarning != null && !confidenceWarning.isEmpty()) {
+                    String warning = confidenceWarning.trim();
+                    if (!warning.startsWith("⚠")) {
+                        warning = "⚠️ " + warning;
+                    }
+                    confidenceWarningText.setText(warning);
+                    confidenceWarningText.setVisibility(View.VISIBLE);
+                } else {
+                    confidenceWarningText.setText("");
+                    confidenceWarningText.setVisibility(View.GONE);
+                }
+            }
+
+            // Confidence score card: level, accuracy, top predictions only.
+            String acc = intent.getStringExtra("accuracy");
             StringBuilder accuracyText = new StringBuilder();
-            
-            // Add confidence level indicator
             if (acc != null && !acc.isEmpty()) {
                 try {
                     float accuracyValue = Float.parseFloat(acc.replace("%", "").trim());
@@ -304,17 +318,10 @@ public class DetectionResults extends BaseBottomNavActivity {
                     // Ignore parsing errors
                 }
             }
-            
-            if (confidenceWarning != null && !confidenceWarning.isEmpty()) {
-                accuracyText.append("\n⚠️ ").append(confidenceWarning).append("\n");
-            }
-            
             accuracyText.append("\nDetection Accuracy: ").append(acc != null ? acc : "N/A");
-            
             if (topPredictions != null && !topPredictions.isEmpty()) {
                 accuracyText.append("\n\n📊 Top Predictions:\n").append(topPredictions);
             }
-            
             detectionAccuracy.setText(accuracyText.toString());
         }
 

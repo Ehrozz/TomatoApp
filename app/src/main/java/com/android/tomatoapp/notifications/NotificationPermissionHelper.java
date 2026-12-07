@@ -22,5 +22,9 @@ public final class NotificationPermissionHelper {
     public static boolean hasPermission(Context context) {
         return NotificationHelper.hasPermission(context);
     }
+
+    public static boolean canPostNotifications(Context context) {
+        return NotificationHelper.canPostNotifications(context);
+    }
 }
 

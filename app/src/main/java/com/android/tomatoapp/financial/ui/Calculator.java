@@ -23,6 +23,7 @@ import com.android.tomatoapp.R;
 import com.android.tomatoapp.financial.data.CalculationModel;
 import com.android.tomatoapp.financial.data.DailyExpenseMath;
 import com.android.tomatoapp.financial.data.ExpensePhase;
+import com.android.tomatoapp.financial.data.HarvestLogEntity;
 import com.android.tomatoapp.settings.data.SettingsPreferences;
 import com.android.tomatoapp.workprogram.data.WorkProgramDataHelper;
 import com.android.tomatoapp.workprogram.data.WorkProgramEntity;
@@ -60,7 +61,7 @@ public class Calculator extends BaseBottomNavActivity {
     EditText etHectare, etAWF, etAFP, etMarketValue;
     EditText etFinanceLossPct, etPhaseBudget1, etPhaseBudget2, etPhaseBudget3, etPhaseBudget4, etPhaseBudget5;
     TextView tvCostProjectionTitle, tvCostPerKg, tvBreakEvenPrice, tvBreakEvenYield, tvMargin, tvWhatIfPrices;
-    TextView tvPlannedCost, tvCompletionWarning;
+    TextView tvPlannedCost, tvActualVsEstimate, tvCompletionWarning;
     LinearLayout advancedFieldsContainer;
     com.google.android.material.button.MaterialButton btnAdvancedToggle;
     TextView tvCultivarName, tvCultivarNameTag, tvDateSaved, tvNP, tvSubTotalHarvest;
@@ -78,12 +79,18 @@ public class Calculator extends BaseBottomNavActivity {
     TextView tvMiscellaneousTotalCost;
     LinearLayout laborItemsContainer, materialItemsContainer, equipmentItemsContainer, miscItemsContainer;
     LinearLayout breakdownContainer;
+    LinearLayout harvestLogsContainer;
+    TextView tvHarvestLogsTitle;
     private final Set<String> expandedBreakdownKeys = new HashSet<>();
+    private final List<HarvestLogEntity> harvestLogs = new ArrayList<>();
+    /** Realized from harvest picks — does not overwrite farm-metric estimates. */
+    private double actualHarvestKg = 0;
+    private double actualHarvestIncome = 0;
 
     double hectare = 0, AWF = 0, AFP = 0, baseNP = 0, currentNP = 0, marketValue = 0;
     double manpower = 0;
     double grossIncome = 0, totalExpenses = 0, netIncome = 0;
-    double totalHarvestGrams = 0, totalHarvestKg = 0; // Store harvest values for unit conversion
+    double totalHarvestGrams = 0, totalHarvestKg = 0; // Estimated from farm metrics
     int maturityDays = 0; // Maturity days for harvest prediction
     String growthHabit = "";
     DecimalFormat df = new DecimalFormat("#,###");
@@ -189,6 +196,7 @@ public class Calculator extends BaseBottomNavActivity {
         etPhaseBudget5 = findViewById(R.id.etPhaseBudget5);
         tvCostProjectionTitle = findViewById(R.id.tvCostProjectionTitle);
         tvPlannedCost = findViewById(R.id.tvPlannedCost);
+        tvActualVsEstimate = findViewById(R.id.tvActualVsEstimate);
         tvCostPerKg = findViewById(R.id.tvCostPerKg);
         tvBreakEvenPrice = findViewById(R.id.tvBreakEvenPrice);
         tvBreakEvenYield = findViewById(R.id.tvBreakEvenYield);
@@ -230,6 +238,8 @@ public class Calculator extends BaseBottomNavActivity {
         equipmentItemsContainer = findViewById(R.id.equipmentItemsContainer);
         miscItemsContainer = findViewById(R.id.miscItemsContainer);
         breakdownContainer = findViewById(R.id.breakdownContainer);
+        harvestLogsContainer = findViewById(R.id.harvestLogsContainer);
+        tvHarvestLogsTitle = findViewById(R.id.tvHarvestLogsTitle);
 
         // Get values from intent
         cultivarName = getIntent().getStringExtra("cultivar_name");
@@ -275,6 +285,7 @@ public class Calculator extends BaseBottomNavActivity {
                         .child("dailyExpenses");
                 // Load daily expenses after UI is initialized
                 loadDailyExpenses();
+                loadHarvestLogs();
             }
         }
         
@@ -347,6 +358,9 @@ public class Calculator extends BaseBottomNavActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (programId != null && currentUser != null) {
+            loadHarvestLogs();
+        }
 
         com.google.firebase.auth.FirebaseUser u =
                 com.google.firebase.auth.FirebaseAuth
@@ -554,20 +568,30 @@ public class Calculator extends BaseBottomNavActivity {
         }
         setMetricsLocked(false);
         btnSaveToAnalytics.setOnClickListener(v -> {
-            // Validate that calculation is complete
-            if (plantsPlanted <= 0 || grossIncome <= 0) {
-                showSingleToast("Please complete the calculation before saving to analytics", Toast.LENGTH_SHORT);
+            refreshActualHarvestTotals();
+            if (!canSaveToAnalytics()) {
+                showSingleToast(
+                        "Add farm-metric estimates or record harvest logs before saving to analytics",
+                        Toast.LENGTH_SHORT);
                 return;
             }
-            
-            // Show confirmation dialog
+
+            String confirmMsg = hasActualHarvest() && (plantsPlanted <= 0 || grossIncome <= 0)
+                    ? "Farm metrics are incomplete. Save using harvest-log totals (actual income/expenses) to Analytics?"
+                    : "This will save the current calculation to Analytics and Season Comparison. Continue?";
             new androidx.appcompat.app.AlertDialog.Builder(this)
                     .setTitle("Save to Analytics")
-                    .setMessage("This will save the current calculation to Analytics and Season Comparison. Continue?")
+                    .setMessage(confirmMsg)
                     .setPositiveButton("Save", (dialog, which) -> saveToAnalytics())
                     .setNegativeButton("Cancel", null)
                     .show();
         });
+    }
+
+    /** Farm-metric estimate OR recorded harvest logs are enough to save. */
+    private boolean canSaveToAnalytics() {
+        if (plantsPlanted > 0 && grossIncome > 0) return true;
+        return hasActualHarvest();
     }
     
     /**
@@ -1063,6 +1087,143 @@ public class Calculator extends BaseBottomNavActivity {
         }
     }
     
+    /** Loads harvest picks for this program and renders them above Daily Expenses Logs. */
+    private void loadHarvestLogs() {
+        if (currentUser == null || programId == null) {
+            renderHarvestLogs();
+            return;
+        }
+        final String uid = currentUser.getUid();
+        final String pid = programId;
+        new Thread(() -> {
+            LocalDataManager ldm = LocalDataManager.getInstance(this);
+            ldm.syncHarvestLogsFromFirebase(uid);
+            List<HarvestLogEntity> logs = ldm.getHarvestLogsFromLocal(uid, pid);
+            runOnUiThread(() -> {
+                if (isFinishing()) return;
+                harvestLogs.clear();
+                if (logs != null) harvestLogs.addAll(logs);
+                refreshActualHarvestTotals();
+                renderHarvestLogs();
+                computeExpenses();
+            });
+        }).start();
+    }
+
+    /** Sums recorded picks. Farm-metric estimate fields are left unchanged. */
+    private void refreshActualHarvestTotals() {
+        double kg = 0;
+        double income = 0;
+        for (HarvestLogEntity log : harvestLogs) {
+            if (log == null || log.quantityKg <= 0) continue;
+            kg += log.quantityKg;
+            income += log.income > 0 ? log.income : log.quantityKg * Math.max(0, log.pricePerKg);
+        }
+        actualHarvestKg = kg;
+        actualHarvestIncome = income;
+    }
+
+    private boolean hasActualHarvest() {
+        return actualHarvestKg > 0 || actualHarvestIncome > 0;
+    }
+
+    private double loggedExpensesTotal() {
+        double sum = 0;
+        for (DayLog log : dayLogs) {
+            if (log != null) sum += log.dayTotal;
+        }
+        return sum;
+    }
+
+    private void renderHarvestLogs() {
+        if (harvestLogsContainer == null) return;
+        harvestLogsContainer.removeAllViews();
+        if (tvHarvestLogsTitle != null) {
+            tvHarvestLogsTitle.setVisibility(View.VISIBLE);
+        }
+        if (harvestLogs.isEmpty()) {
+            TextView empty = new TextView(this);
+            empty.setText("No harvest picks recorded yet");
+            empty.setTextSize(13);
+            empty.setTextColor(ContextCompat.getColor(this, R.color.muted));
+            harvestLogsContainer.addView(empty);
+            return;
+        }
+
+        TextView summary = new TextView(this);
+        summary.setText(String.format(Locale.getDefault(),
+                "Actual so far: %,.1f kg · ₱%,.0f",
+                actualHarvestKg, actualHarvestIncome));
+        summary.setTextSize(13);
+        summary.setTypeface(null, android.graphics.Typeface.BOLD);
+        summary.setTextColor(ContextCompat.getColor(this, R.color.text));
+        summary.setPadding(0, 0, 0, dp(8));
+        harvestLogsContainer.addView(summary);
+
+        List<HarvestLogEntity> sorted = new ArrayList<>(harvestLogs);
+        Collections.sort(sorted, (a, b) -> {
+            String da = a.harvestDate != null ? a.harvestDate : "";
+            String db = b.harvestDate != null ? b.harvestDate : "";
+            int byDate = db.compareTo(da);
+            if (byDate != 0) return byDate;
+            return Long.compare(b.timestamp, a.timestamp);
+        });
+
+        int pickNumber = 1;
+        for (HarvestLogEntity log : sorted) {
+            if (log == null || log.quantityKg <= 0) continue;
+            double income = log.income > 0 ? log.income : log.quantityKg * Math.max(0, log.pricePerKg);
+
+            MaterialCardView card = new MaterialCardView(this);
+            LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(-1, -2);
+            cardParams.bottomMargin = dp(9);
+            card.setLayoutParams(cardParams);
+            card.setRadius(dp(16));
+            card.setCardElevation(dp(2));
+            card.setCardBackgroundColor(ContextCompat.getColor(this, R.color.surface));
+            card.setStrokeWidth(dp(1));
+            card.setStrokeColor(ContextCompat.getColor(this, R.color.tomato_red));
+
+            LinearLayout content = new LinearLayout(this);
+            content.setOrientation(LinearLayout.VERTICAL);
+            content.setPadding(dp(14), dp(14), dp(14), dp(14));
+
+            TextView header = new TextView(this);
+            String dateLabel = log.harvestDate != null && !log.harvestDate.isEmpty()
+                    ? formatBreakdownDate(log.harvestDate) : "—";
+            header.setText(String.format(Locale.getDefault(),
+                    "Pick %d · %s · ₱%,.2f",
+                    pickNumber,
+                    dateLabel,
+                    income));
+            header.setTextSize(13);
+            header.setTypeface(null, android.graphics.Typeface.BOLD);
+            header.setTextColor(ContextCompat.getColor(this, R.color.text));
+            content.addView(header);
+
+            TextView detail = new TextView(this);
+            detail.setText(String.format(Locale.getDefault(),
+                    "%,.2f kg × ₱%,.2f/kg", log.quantityKg, log.pricePerKg));
+            detail.setTextSize(12);
+            detail.setTextColor(ContextCompat.getColor(this, R.color.muted));
+            detail.setPadding(0, dp(4), 0, 0);
+            content.addView(detail);
+
+            if (log.notes != null && !log.notes.trim().isEmpty()) {
+                TextView notes = new TextView(this);
+                notes.setText(log.notes.trim());
+                notes.setTextSize(12);
+                notes.setTextColor(ContextCompat.getColor(this, R.color.muted));
+                notes.setPadding(0, dp(2), 0, 0);
+                content.addView(notes);
+            }
+
+            card.addView(content);
+            harvestLogsContainer.addView(card);
+            pickNumber++;
+        }
+    }
+
     private void renderBreakdown() {
         if (breakdownContainer == null) return;
         breakdownContainer.removeAllViews();
@@ -1453,24 +1614,43 @@ public class Calculator extends BaseBottomNavActivity {
             return;
         }
         
-        if (plantsPlanted <= 0 || grossIncome <= 0) {
-            Toast.makeText(this, "Please complete the calculation before saving to analytics", Toast.LENGTH_SHORT).show();
+        refreshActualHarvestTotals();
+        if (!canSaveToAnalytics()) {
+            Toast.makeText(this,
+                    "Add farm-metric estimates or record harvest logs before saving to analytics",
+                    Toast.LENGTH_SHORT).show();
             return;
         }
-        
+
         double area = loadedProgram != null ? loadedProgram.areaSize : 0;
         Map<String, Object> updates = new HashMap<>();
-        updates.put("projectedIncome", grossIncome);
-        updates.put("projectedExpenses", totalExpenses);
-        updates.put("adjustedIncome", grossIncome);
-        updates.put("adjustedExpenses", totalExpenses);
+        // Projected* always from farm metrics (estimate). Adjusted* uses harvest picks when present.
+        // When only harvest logs exist, projected mirrors adjusted so Analytics still has a saved row.
+        double projectedIncomeSave = grossIncome > 0
+                ? grossIncome
+                : (hasActualHarvest() ? actualHarvestIncome : 0);
+        double projectedExpensesSave = (plantsPlanted > 0 && grossIncome > 0)
+                ? totalExpenses
+                : (hasActualHarvest() ? loggedExpensesTotal() : totalExpenses);
+        updates.put("projectedIncome", projectedIncomeSave);
+        updates.put("projectedExpenses", projectedExpensesSave);
+        updates.put("adjustedIncome", hasActualHarvest() ? actualHarvestIncome : projectedIncomeSave);
+        updates.put("adjustedExpenses", hasActualHarvest() ? loggedExpensesTotal() : projectedExpensesSave);
         updates.put("farmMetrics/estimatedYieldKg", totalHarvestKg);
         updates.put("farmMetrics/estimatedYieldPerHa", area > 0 ? totalHarvestKg / area : 0);
         updates.put("farmMetrics/estimatedHarvestDate", estimatedHarvestDate != null ? estimatedHarvestDate : "");
-        updates.put("farmMetrics/costPerKg", totalHarvestKg > 0 ? totalExpenses / totalHarvestKg : 0);
+        double yieldForSave = hasActualHarvest() && actualHarvestKg > 0 ? actualHarvestKg : totalHarvestKg;
+        double expenseForSave = hasActualHarvest() ? loggedExpensesTotal() : totalExpenses;
+        updates.put("farmMetrics/costPerKg", yieldForSave > 0 ? expenseForSave / yieldForSave : 0);
         updates.put("farmMetrics/awf", AWF);
         updates.put("farmMetrics/afp", AFP);
         updates.put("farmMetrics/marketValue", marketValue);
+        if (hasActualHarvest()) {
+            updates.put("totalYield", actualHarvestKg);
+            updates.put("actualYield", area > 0 ? actualHarvestKg / area : actualHarvestKg);
+            updates.put("actualYieldPerHa", null);
+            updates.put("estimatedYieldPerHa", null);
+        }
         updates.put("financeLossPct", financeLossPct);
         updates.put("phaseBudget1", phaseBudgets[0]);
         updates.put("phaseBudget2", phaseBudgets[1]);
@@ -1586,14 +1766,21 @@ public class Calculator extends BaseBottomNavActivity {
                 for (double actual : actualByPhase) totalExpenses += actual;
             }
 
+            // Estimate net stays tied to farm metrics + expense/budget model.
             netIncome = grossIncome - totalExpenses;
+            double loggedOnly = loggedExpensesTotal();
+            boolean usingActualHarvest = hasActualHarvest();
+            double actualNetSoFar = actualHarvestIncome - loggedOnly;
 
             if (tvTotalExpenses != null) {
                 tvTotalExpenses.setText(String.format(Locale.getDefault(), "Total Expenses: ₱%s", df2.format(totalExpenses)));
             }
+            // Header stays the farm-metric estimate (not harvest-log actual).
             if (tvNetIncomeCard != null) {
                 if (grossIncome > 0 || totalExpenses > 0) {
                     tvNetIncomeCard.setText(String.format(Locale.getDefault(), "₱%s", df2.format(netIncome)));
+                } else if (usingActualHarvest) {
+                    tvNetIncomeCard.setText("₱—");
                 } else {
                     tvNetIncomeCard.setText("₱0.00");
                 }
@@ -1601,13 +1788,48 @@ public class Calculator extends BaseBottomNavActivity {
             if (tvCostProjectionTitle != null) {
                 tvCostProjectionTitle.setText(budgetsEntered ? "Projected costs" : "Costs logged so far");
             }
-            if (tvPlannedCost != null) tvPlannedCost.setText(String.format(Locale.getDefault(),
-                    budgetsEntered ? "Projected cost: ₱%s" : "Net so far: ₱%s",
-                    df2.format(budgetsEntered ? totalExpenses : netIncome)));
-            double costPerKg = totalHarvestKg > 0 ? totalExpenses / totalHarvestKg : 0;
-            double breakEvenPrice = totalHarvestKg > 0 ? totalExpenses / totalHarvestKg : 0;
-            double breakEvenYield = marketValue > 0 ? totalExpenses / marketValue : 0;
-            double margin = grossIncome > 0 ? netIncome / grossIncome * 100 : 0;
+
+            // Costs card: prefer realized harvest when picks exist; keep estimate as secondary line.
+            if (tvPlannedCost != null) {
+                if (budgetsEntered && !usingActualHarvest) {
+                    tvPlannedCost.setText(String.format(Locale.getDefault(),
+                            "Projected cost: ₱%s", df2.format(totalExpenses)));
+                } else if (usingActualHarvest) {
+                    tvPlannedCost.setText(String.format(Locale.getDefault(),
+                            "Net so far: ₱%s", df2.format(actualNetSoFar)));
+                } else {
+                    tvPlannedCost.setText(String.format(Locale.getDefault(),
+                            "Net so far: ₱%s", df2.format(netIncome)));
+                }
+            }
+            if (tvActualVsEstimate != null) {
+                if (usingActualHarvest && (grossIncome > 0 || totalHarvestKg > 0)) {
+                    tvActualVsEstimate.setVisibility(View.VISIBLE);
+                    tvActualVsEstimate.setText(String.format(Locale.getDefault(),
+                            "From harvest logs · Estimate (farm metrics): ₱%s",
+                            df2.format(netIncome)));
+                } else if (usingActualHarvest) {
+                    tvActualVsEstimate.setVisibility(View.VISIBLE);
+                    tvActualVsEstimate.setText("From harvest logs (actual picks − logged expenses)");
+                } else {
+                    tvActualVsEstimate.setVisibility(View.GONE);
+                }
+            }
+
+            double yieldForCost = usingActualHarvest && actualHarvestKg > 0
+                    ? actualHarvestKg : totalHarvestKg;
+            double expenseForCost = usingActualHarvest ? loggedOnly : totalExpenses;
+            double incomeForMargin = usingActualHarvest && actualHarvestIncome > 0
+                    ? actualHarvestIncome : grossIncome;
+            double netForMargin = usingActualHarvest ? actualNetSoFar : netIncome;
+            double avgSellPrice = usingActualHarvest && actualHarvestKg > 0
+                    ? actualHarvestIncome / actualHarvestKg : marketValue;
+
+            double costPerKg = yieldForCost > 0 ? expenseForCost / yieldForCost : 0;
+            double breakEvenPrice = yieldForCost > 0 ? expenseForCost / yieldForCost : 0;
+            double priceForBreakEven = avgSellPrice > 0 ? avgSellPrice : marketValue;
+            double breakEvenYield = priceForBreakEven > 0 ? expenseForCost / priceForBreakEven : 0;
+            double margin = incomeForMargin > 0 ? netForMargin / incomeForMargin * 100 : 0;
             if (tvCostPerKg != null) tvCostPerKg.setText(String.format(Locale.getDefault(),
                     "Cost/kg: ₱%s", df2.format(costPerKg)));
             if (tvBreakEvenPrice != null) tvBreakEvenPrice.setText(String.format(Locale.getDefault(),
@@ -1617,8 +1839,9 @@ public class Calculator extends BaseBottomNavActivity {
             if (tvMargin != null) tvMargin.setText(String.format(Locale.getDefault(),
                     "Margin: %.2f%%", margin));
             if (tvWhatIfPrices != null) {
+                // What-if stays on farm-metric estimate so planning inputs stay meaningful.
                 tvWhatIfPrices.setText(String.format(Locale.getDefault(),
-                        "what-if, not a forecast\n-20%%: ₱%s  |  0%%: ₱%s  |  +20%%: ₱%s",
+                        "what-if on estimate, not a forecast\n-20%%: ₱%s  |  0%%: ₱%s  |  +20%%: ₱%s",
                         df2.format(totalHarvestKg * marketValue * 0.80 - totalExpenses),
                         df2.format(netIncome),
                         df2.format(totalHarvestKg * marketValue * 1.20 - totalExpenses)));

@@ -102,7 +102,14 @@ public final class FinanceSummary {
         if (program == null) {
             return of(0, 0, 0, 0, 0, 0, 0, 0, 0);
         }
-        return of(program.projectedIncome, program.projectedExpenses, program.loggedExpenses,
+        // Prefer adjusted (realized harvest) income when actual yield has been recorded.
+        double income = program.totalYield > 0 && program.adjustedIncome > 0
+                ? program.adjustedIncome
+                : program.projectedIncome;
+        double plannedExpenses = program.totalYield > 0 && program.adjustedExpenses > 0
+                ? program.adjustedExpenses
+                : program.projectedExpenses;
+        return of(income, plannedExpenses, program.loggedExpenses,
                 program.loggedExpensesTotal, program.areaSize, program.plantCount,
                 program.estimatedYieldKg, program.totalYield, program.marketValue);
     }

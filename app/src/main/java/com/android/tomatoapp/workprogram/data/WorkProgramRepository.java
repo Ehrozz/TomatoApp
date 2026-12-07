@@ -81,6 +81,8 @@ public class WorkProgramRepository {
             workProgramsRef.child(entity.id).child("seasonMonth").setValue(entity.seasonMonth);
             workProgramsRef.child(entity.id).child("isOffSeason").setValue(entity.isOffSeason);
             workProgramsRef.child(entity.id).child("actualYield").setValue(entity.actualYield);
+            workProgramsRef.child(entity.id).child("actualYieldPerHa").removeValue();
+            workProgramsRef.child(entity.id).child("estimatedYieldPerHa").removeValue();
             workProgramsRef.child(entity.id).child("totalYield").setValue(entity.totalYield);
             workProgramsRef.child(entity.id).child("harvestDate").setValue(entity.harvestDate);
             // phases and detection histories can be synced later when structured
@@ -160,6 +162,7 @@ public class WorkProgramRepository {
                 AtomicInteger remaining = new AtomicInteger(buffer.size());
                 for (WorkProgramEntity entity : buffer) {
                     WorkProgramDataHelper.fetchCompletionStats(
+                            context,
                             userId,
                             entity.id,
                             entity.cultivarName,

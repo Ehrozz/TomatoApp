@@ -99,12 +99,34 @@ public class AppNotificationManager {
      * Create notification for disease detection
      */
     public static void addDetectionNotification(Context context, String diseaseName, String programId) {
+        addDetectionNotification(context, diseaseName, programId, null, null, 0, null);
+    }
+
+    public static void addDetectionNotification(Context context,
+                                                String diseaseName,
+                                                String programId,
+                                                String imageUri,
+                                                String cultivar,
+                                                int phase,
+                                                java.util.Map<String, String> detectionResults) {
         if (!NotificationPreferences.areMonitoringNotificationsEnabled(context)) return;
-        
-        String title = "Disease Detected";
-        String message = "Found " + diseaseName + " in your plants. Tap to view details.";
-        String extraData = "{\"programId\":\"" + programId + "\"}";
-        AppNotification notification = new AppNotification(title, message, "detection", "DetectionResults", extraData);
+
+        boolean healthy = diseaseName != null
+                && diseaseName.toLowerCase(java.util.Locale.US).contains("healthy");
+        String title = healthy ? "Scan result" : "Disease Detected";
+        String crop = cultivar != null && !cultivar.isEmpty() ? cultivar : "your plants";
+        String message = healthy
+                ? "Scan found " + diseaseName + " on " + crop + ". Tap to view details."
+                : "Found " + diseaseName + " on " + crop + ". Tap to view details.";
+        String extraData = com.android.tomatoapp.notifications.NotificationNavigation
+                .detectionExtraData(imageUri, programId, diseaseName, cultivar, phase, detectionResults)
+                .toString();
+        AppNotification notification = new AppNotification(
+                title,
+                message,
+                com.android.tomatoapp.notifications.NotificationNavigation.TYPE_DETECTION,
+                com.android.tomatoapp.detection.ui.DetectionResults.class.getName(),
+                extraData);
         addNotification(context, notification);
     }
     
@@ -114,10 +136,43 @@ public class AppNotificationManager {
     public static void addTaskNotification(Context context, String cultivar, String date, String programId) {
         if (!NotificationPreferences.areTaskNotificationsEnabled(context)) return;
 
+        com.android.tomatoapp.workprogram.data.WorkProgramEntity program = null;
+        try {
+            if (programId != null && !programId.isEmpty()) {
+                program = com.android.tomatoapp.core.network.LocalDataManager
+                        .getInstance(context).getWorkProgramById(programId);
+            }
+            if (program == null) {
+                program = com.android.tomatoapp.notifications.NotificationNavigation
+                        .resolvePreferredProgram(context);
+            }
+        } catch (Exception ignored) {
+        }
+
+        String crop = cultivar != null && !cultivar.isEmpty()
+                ? cultivar
+                : (program != null ? program.cultivarName : "your crop");
         String title = "Daily Tasks Ready";
-        String message = "Tasks for " + cultivar + " on " + formatDate(date) + ". Tap to view.";
-        String extraData = "{\"programId\":\"" + programId + "\",\"date\":\"" + date + "\",\"cultivar\":\"" + cultivar + "\"}";
-        AppNotification notification = new AppNotification(title, message, "work_program", "DailyTask", extraData);
+        String message = "Tasks for " + crop + " on " + formatDate(date) + ". Tap to view.";
+        String extraData = com.android.tomatoapp.notifications.NotificationNavigation
+                .programExtraData(program, date)
+                .toString();
+        if (program == null && programId != null) {
+            try {
+                org.json.JSONObject json = new org.json.JSONObject(extraData);
+                json.put("programId", programId);
+                if (cultivar != null) json.put("cultivar", cultivar);
+                if (date != null) json.put("date", date);
+                extraData = json.toString();
+            } catch (Exception ignored) {
+            }
+        }
+        AppNotification notification = new AppNotification(
+                title,
+                message,
+                com.android.tomatoapp.notifications.NotificationNavigation.TYPE_WORK_PROGRAM,
+                com.android.tomatoapp.task.ui.DailyTask.class.getName(),
+                extraData);
         addNotification(context, notification);
     }
     
@@ -127,10 +182,33 @@ public class AppNotificationManager {
     public static void addExpenseNotification(Context context, String programId, String cultivar) {
         if (!NotificationPreferences.areTaskNotificationsEnabled(context)) return;
 
+        com.android.tomatoapp.workprogram.data.WorkProgramEntity program = null;
+        try {
+            if (programId != null && !programId.isEmpty()) {
+                program = com.android.tomatoapp.core.network.LocalDataManager
+                        .getInstance(context).getWorkProgramById(programId);
+            }
+            if (program == null) {
+                program = com.android.tomatoapp.notifications.NotificationNavigation
+                        .resolvePreferredProgram(context);
+            }
+        } catch (Exception ignored) {
+        }
+
+        String crop = cultivar != null && !cultivar.isEmpty()
+                ? cultivar
+                : (program != null ? program.cultivarName : "your crop");
         String title = "Expense Reminder";
-        String message = "Don't forget to log expenses for " + cultivar + ". Tap to add.";
-        String extraData = "{\"programId\":\"" + programId + "\",\"cultivar\":\"" + cultivar + "\"}";
-        AppNotification notification = new AppNotification(title, message, "expense", "DailyExpensesActivity", extraData);
+        String message = "Don't forget to log expenses for " + crop + ". Tap to add.";
+        String extraData = com.android.tomatoapp.notifications.NotificationNavigation
+                .programExtraData(program, com.android.tomatoapp.common.utils.AppClock.today(context).toString())
+                .toString();
+        AppNotification notification = new AppNotification(
+                title,
+                message,
+                com.android.tomatoapp.notifications.NotificationNavigation.TYPE_EXPENSE,
+                com.android.tomatoapp.financial.ui.DailyExpensesActivity.class.getName(),
+                extraData);
         addNotification(context, notification);
     }
     

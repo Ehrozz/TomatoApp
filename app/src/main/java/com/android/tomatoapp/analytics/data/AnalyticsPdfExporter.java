@@ -9,9 +9,12 @@ import android.text.Layout;
 import android.text.StaticLayout;
 import android.text.TextPaint;
 
+import com.android.tomatoapp.core.network.LocalDataManager;
 import com.android.tomatoapp.workprogram.data.WorkProgramEntity;
 import com.github.mikephil.charting.charts.BarChart;
 import com.github.mikephil.charting.charts.LineChart;
+import com.google.firebase.auth.FirebaseAuth;
+import com.google.firebase.auth.FirebaseUser;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -55,7 +58,8 @@ public class AnalyticsPdfExporter {
         }
 
         FinanceReport report = new FinanceReport();
-        report.write(workPrograms, ExportFileHelper.cultivarLabel(workPrograms, cultivarName), scopeLabel);
+        report.write(context, workPrograms,
+                ExportFileHelper.cultivarLabel(workPrograms, cultivarName), scopeLabel);
         PdfDocument document = report.document;
         int pageNumber = report.pageNumber;
 
@@ -434,7 +438,8 @@ public class AnalyticsPdfExporter {
             startPage();
         }
 
-        void write(List<WorkProgramEntity> programs, String cultivarLabel, String scopeLabel) {
+        void write(Context context, List<WorkProgramEntity> programs,
+                   String cultivarLabel, String scopeLabel) {
             int total = 0;
             int saved = 0;
             for (WorkProgramEntity program : programs) {
@@ -519,6 +524,48 @@ public class AnalyticsPdfExporter {
                 }, textPaint);
             }
 
+            section("Harvest logs (recorded picks)");
+            beginTable(
+                    new String[] {"Work Program (Cultivar)", "Picks", "Actual Yield (kg)",
+                            "Harvest Income (₱)", "Net Income (₱)", "Last Harvest Date"},
+                    new float[] {180, 55, 100, 110, 120, 110},
+                    new int[] {ALIGN_LEFT, ALIGN_RIGHT, ALIGN_RIGHT, ALIGN_RIGHT, ALIGN_RIGHT, ALIGN_LEFT});
+            FirebaseUser pdfUser = FirebaseAuth.getInstance().getCurrentUser();
+            String pdfUid = pdfUser != null ? pdfUser.getUid() : null;
+            LocalDataManager ldm = context != null
+                    ? LocalDataManager.getInstance(context) : null;
+            for (WorkProgramEntity program : programs) {
+                if (program == null) continue;
+                int picks = 0;
+                double harvestIncome = 0;
+                double loggedExpenses = 0;
+                String lastHarvest = "";
+                if (ldm != null && pdfUid != null && program.id != null) {
+                    java.util.List<com.android.tomatoapp.financial.data.HarvestLogEntity> logs =
+                            ldm.getHarvestLogsFromLocal(pdfUid, program.id);
+                    picks = logs != null ? logs.size() : 0;
+                    harvestIncome = ldm.sumLocalHarvestIncome(pdfUid, program.id);
+                    loggedExpenses = ldm.sumLocalDailyExpenses(pdfUid, program.id);
+                    lastHarvest = ResearchExporter.latestHarvestDate(logs);
+                }
+                if (lastHarvest.isEmpty()) lastHarvest = program.harvestDate;
+                double actualNet = ResearchExporter.actualNetIncome(
+                        program, picks, harvestIncome, loggedExpenses);
+                row(new String[] {
+                        programLabel(program),
+                        String.format(Locale.US, "%,d", picks),
+                        program.totalYield > 0
+                                ? String.format(Locale.US, "%,.2f", program.totalYield) : "n/a",
+                        harvestIncome > 0 ? peso(harvestIncome) : "n/a",
+                        FinanceSummary.available(actualNet) ? peso(actualNet) : "n/a",
+                        day(lastHarvest)
+                }, textPaint);
+            }
+            wrapped("Harvest income is the sum of recorded picks (kg × ₱/kg). "
+                    + "Net Income = Harvest Income − logged expenses. "
+                    + "Last Harvest Date is the most recent recorded pick date. "
+                    + "Each pick also appears above daily expenses in Finance History.");
+
             section("Assumptions behind the estimates");
             beginTable(
                     new String[] {"Work Program (Cultivar)", "Season", "Fruits per Plant (fruits/plant)",
@@ -546,6 +593,7 @@ public class AnalyticsPdfExporter {
             section("Definitions and units");
             wrapped("Yield per hectare (kg/ha) is the yield used divided by the planted area.");
             wrapped("Projected Net Income (PHP) is projected income minus projected expenses from the Finance Calculator, and it is available only for a program saved to Analytics.");
+            wrapped("Net Income (PHP) is harvest-log income minus logged expenses (or adjusted income/expenses when harvest totals were saved).");
             wrapped("The expenses basis is Planned when planned expenses are at least the expenses logged to date, and Logged (over plan) when logged expenses are higher.");
             wrapped("Estimated yield uses the Calculator formula, and actual yield is the recorded harvest; the actual harvest is the yield used when it is greater than zero.");
             wrapped("Projected income and expenses stay the Calculator figures until the program is saved again in Finance.");

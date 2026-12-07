@@ -81,7 +81,7 @@ public class Workprogram extends BaseBottomNavActivity {
 
     private static final String TAG = "Workprogram";
     private static final int DAILY_TASK_REQUEST = 4101;
-    private static final boolean UNLOCK_ALL_DATES = false;
+    private static final boolean UNLOCK_ALL_DATES = true; // DEMO: unlock all calendar dates
 
     private View cultivarCard;
     private Spinner cultivarSpinner;
@@ -164,8 +164,11 @@ public class Workprogram extends BaseBottomNavActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_workprogram);
 
-        // Drop any leftover demo clock so calendar/access use the device date.
-        AppClock.clearOverride(this);
+        // Real-time mode clears a leftover demo clock. Demo mode keeps AppClock overrides
+        // so completing a future day advances "today" for sequential testing.
+        if (!UNLOCK_ALL_DATES) {
+            AppClock.clearOverride(this);
+        }
 
         // Bottom Navigation setup
         setupBottomNavigation();
@@ -552,6 +555,12 @@ public class Workprogram extends BaseBottomNavActivity {
                     new com.android.tomatoapp.task.data.PhaseTimeline(
                             start, sowing, transplant, p3, p4, p5, stop);
             java.time.LocalDate today = appTodayLocal();
+            // "Not yet" on a phase question extends open-phase paint through the next day.
+            java.time.LocalDate holdThrough = com.android.tomatoapp.task.ui.DailyTask
+                    .readPhaseHoldThrough(this, programId);
+            if (holdThrough != null && holdThrough.isAfter(today)) {
+                today = holdThrough;
+            }
 
             HashSet<CalendarDay> phase1 = new HashSet<>();
             HashSet<CalendarDay> phase2 = new HashSet<>();
@@ -703,7 +712,7 @@ public class Workprogram extends BaseBottomNavActivity {
         if (summaryExpenses != null) summaryExpenses.setText("₱0");
         if (summaryTasksDue != null) summaryTasksDue.setText("0");
 
-        WorkProgramDataHelper.fetchCompletionStats(userId, programId, selectedCultivar, programStartDate, stats -> {
+        WorkProgramDataHelper.fetchCompletionStats(this, userId, programId, selectedCultivar, programStartDate, stats -> {
             runOnUiThread(() -> {
                 // Expenses: sum logged daily expenses from Firebase
                 loadLoggedDailyExpensesTotal();
@@ -718,35 +727,37 @@ public class Workprogram extends BaseBottomNavActivity {
             return;
         }
 
-        if (!LocalDataManager.isOnline(this)) {
-            // Offline: we can't reliably aggregate remote daily expenses
-            summaryExpenses.setText("₱0");
-            return;
-        }
+        new Thread(() -> {
+            double localTotal = LocalDataManager.getInstance(this)
+                    .sumLocalDailyExpenses(userId, programId);
+            runOnUiThread(() -> summaryExpenses.setText(formatPeso(localTotal)));
 
-        DatabaseReference dailyExpensesRef = FirebaseDatabase.getInstance()
-                .getReference("users")
-                .child(userId)
-                .child("workPrograms")
-                .child(programId)
-                .child("dailyExpenses");
+            if (!LocalDataManager.isOnline(this)) return;
 
-        dailyExpensesRef.addListenerForSingleValueEvent(new ValueEventListener() {
-            @Override
-            public void onDataChange(@NonNull DataSnapshot snapshot) {
-                double total = 0.0;
-                for (DataSnapshot dateNode : snapshot.getChildren()) {
-                    total += sumDailyExpenseNode(dateNode);
+            DatabaseReference dailyExpensesRef = FirebaseDatabase.getInstance()
+                    .getReference("users")
+                    .child(userId)
+                    .child("workPrograms")
+                    .child(programId)
+                    .child("dailyExpenses");
+
+            dailyExpensesRef.addListenerForSingleValueEvent(new ValueEventListener() {
+                @Override
+                public void onDataChange(@NonNull DataSnapshot snapshot) {
+                    double total = 0.0;
+                    for (DataSnapshot dateNode : snapshot.getChildren()) {
+                        total += sumDailyExpenseNode(dateNode);
+                    }
+                    final double finalTotal = total;
+                    runOnUiThread(() -> summaryExpenses.setText(formatPeso(finalTotal)));
                 }
-                final double finalTotal = total;
-                runOnUiThread(() -> summaryExpenses.setText(formatPeso(finalTotal)));
-            }
 
-            @Override
-            public void onCancelled(@NonNull DatabaseError error) {
-                runOnUiThread(() -> summaryExpenses.setText("₱0"));
-            }
-        });
+                @Override
+                public void onCancelled(@NonNull DatabaseError error) {
+                    // Keep the local total already shown.
+                }
+            });
+        }).start();
     }
 
     private double sumDailyExpenseNode(DataSnapshot dateNode) {
@@ -968,6 +979,17 @@ public class Workprogram extends BaseBottomNavActivity {
             }
 
             CalendarDay selectedDay = CalendarDay.from(date.getYear(), date.getMonth(), date.getDay());
+            java.time.LocalDate stop = parseLocalDate(stopDate);
+            java.time.LocalDate clicked = null;
+            try {
+                clicked = java.time.LocalDate.parse(clickedDate);
+            } catch (RuntimeException ignored) { }
+            // After harvest is complete, later calendar days are closed — open production summary instead.
+            if (stop != null && clicked != null && clicked.isAfter(stop)) {
+                widget.setDateSelected(date, false);
+                openProductionSummary();
+                return;
+            }
             boolean preview;
             if (UNLOCK_ALL_DATES) {
                 preview = false;
@@ -977,11 +999,27 @@ public class Workprogram extends BaseBottomNavActivity {
                     preview = false;
                 }
                 try { // a date after today can never be worked on early
-                    if (java.time.LocalDate.parse(clickedDate).isAfter(appTodayLocal())) preview = true;
+                    if (clicked != null && clicked.isAfter(appTodayLocal())) preview = true;
                 } catch (RuntimeException ignored) { }
             }
             openDailyTask(clickedDate, preview);
                     });
+    }
+
+    /** Opens Finance Calculator for the completed program’s production summary. */
+    private void openProductionSummary() {
+        if (programId == null) {
+            Toast.makeText(this, "Harvesting is complete. Open Finance to view the production summary.",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        Toast.makeText(this, "Harvesting complete — opening production summary.", Toast.LENGTH_SHORT).show();
+        Intent intent = new Intent(this, com.android.tomatoapp.financial.ui.Calculator.class);
+        intent.putExtra("program_id", programId);
+        intent.putExtra("cultivar_name", selectedCultivar);
+        intent.putExtra("date_saved", programStartDate);
+        intent.putExtra("hectare_prefilled", getSelectedAreaHectares());
+        startActivity(intent);
     }
 
     private void openDailyTask(String clickedDate, boolean preview) {
@@ -1403,6 +1441,7 @@ public class Workprogram extends BaseBottomNavActivity {
             Date endDate = futureCal.getTime();
             String previousDateKey = null;
             
+            java.time.LocalDate stopLimit = parseLocalDate(stopDate);
             while (!checkCal.getTime().after(endDate)) {
                 String dateKey = sdf.format(checkCal.getTime());
                 CalendarDay cd = parseCalendarDay(dateKey);
@@ -1413,6 +1452,11 @@ public class Workprogram extends BaseBottomNavActivity {
 
                 String status = taskStatuses.get(dateKey);
                 java.time.LocalDate phaseDate = java.time.LocalDate.parse(dateKey);
+                // No work days after harvest stop — phase 5 ends on stopDate.
+                if (stopLimit != null && phaseDate.isAfter(stopLimit)) {
+                    checkCal.add(Calendar.DAY_OF_YEAR, 1);
+                    continue;
+                }
                 java.time.LocalDate placement = parseLocalDate(placementDate);
                 boolean ongoing = placement != null;
                 boolean future = phaseDate.isAfter(appTodayLocal());

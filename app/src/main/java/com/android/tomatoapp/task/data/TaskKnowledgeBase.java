@@ -45,91 +45,89 @@ public final class TaskKnowledgeBase {
         String sources;
         switch (key) {
             case "plow":
-                why = "Deep, thorough plowing improves soil conditions for planting and root development.";
-                sources = sources(1, 5, 8);
-                break;
             case "harrow":
-                why = "Harrowing breaks clods and creates a more uniform seedbed.";
-                sources = sources(1, 5, 8);
+            case "land-preparation":
+                why = key.equals("harrow")
+                        ? "Harrowing breaks clods and creates a more uniform seedbed."
+                        : key.equals("plow")
+                        ? "Deep, thorough plowing improves soil conditions for planting and root development."
+                        : "Well-prepared land provides a suitable base for roots and drainage.";
+                // Land prep covered in PCAARRD / DA RFO-02 field guides.
+                sources = sources(1, 5);
                 break;
             case "sow":
-                why = "Proper sowing gives seedlings a controlled start before transplanting.";
-                sources = sources(1, 4, 5, 8);
-                break;
             case "milestone-seeds":
             case "milestone-sowing":
-                why = "Recording the seed and sowing stage helps plan transplant timing.";
-                sources = sources(1, 4, 5, 8);
+                why = key.startsWith("milestone")
+                        ? "Recording the seed and sowing stage helps plan transplant timing."
+                        : "Proper sowing gives seedlings a controlled start before transplanting.";
+                // Seed / sowing: BPI organic seed + PCAARRD + DA production guides.
+                sources = sources(1, 4, 5);
                 break;
             case "seedling-water":
-                why = "Consistent moisture supports seedling establishment without waterlogging.";
-                sources = sources(1, 5, 6, 8);
-                break;
-            case "harden":
-                why = "Gradual hardening reduces transplant shock and helps seedlings adjust outdoors.";
-                sources = sources(1, 5, 8);
-                break;
-            case "land-preparation":
-                why = "Well-prepared land provides a suitable base for roots and drainage.";
-                sources = sources(1, 5, 8);
-                break;
             case "land-water":
-                why = "Timely irrigation maintains usable soil moisture during land preparation.";
-                sources = sources(1, 5, 8);
-                break;
-            case "beds":
-                why = "Raised beds improve drainage and create a defined planting zone.";
-                sources = sources(1, 5, 7, 8);
-                break;
-            case "mulch":
-            case "mulch-care-4":
-                why = "Mulch conserves soil moisture and suppresses weeds.";
-                sources = sources(1, 5, 6, 8);
-                break;
-            case "transplant":
-            case "milestone-transplant":
-                why = "Timely transplanting supports recovery, establishment, and early growth.";
-                sources = sources(1, 5, 7, 8);
-                break;
-            case "trellis-install":
-            case "trellis-adjust":
-                why = "Trellising in the second week after transplanting supports the canopy. Install the stakes, tie plants gently, and replace weak supports.";
-                sources = sources(1, 2, 8);
-                break;
-            case "basal-fertilizer":
-                why = "Basal fertilizer supplies nutrients at planting and supports early establishment.";
-                sources = sources(1, 5, 6, 8);
-                break;
-            case "side-dress-1":
-            case "side-dress-2":
-            case "side-dress-3":
-            case "side-dress-4":
-                why = "Side-dressing places nutrients where developing plants can use them.";
-                sources = sources(1, 5, 6, 8);
-                break;
             case "water-2":
             case "water-3":
             case "water-4":
             case "water-5":
-                why = "Regular, even watering reduces moisture stress and supports healthy growth.";
-                sources = sources(1, 5, 6, 8);
+                why = key.equals("seedling-water")
+                        ? "Consistent moisture supports seedling establishment without waterlogging."
+                        : key.equals("land-water")
+                        ? "Timely irrigation maintains usable soil moisture during land preparation."
+                        : "Regular, even watering reduces moisture stress and supports healthy growth.";
+                sources = sources(1, 5);
+                break;
+            case "harden":
+                why = "Gradual hardening reduces transplant shock and helps seedlings adjust outdoors.";
+                sources = sources(1, 5);
+                break;
+            case "beds":
+                why = "Raised beds improve drainage and create a defined planting zone.";
+                // Bed layout also covered in ATI urban/home tomato guide.
+                sources = sources(1, 7);
+                break;
+            case "mulch":
+            case "mulch-care-4":
+                why = "Mulch conserves soil moisture and suppresses weeds.";
+                sources = sources(1, 6);
+                break;
+            case "transplant":
+            case "milestone-transplant":
+                why = "Timely transplanting supports recovery, establishment, and early growth.";
+                sources = sources(1, 5, 7);
+                break;
+            case "trellis-install":
+            case "trellis-adjust":
+                why = "Trellising in the second week after transplanting supports the canopy. Install the stakes, tie plants gently, and replace weak supports.";
+                // Kaneko production guide focuses on staking/trellis practice.
+                sources = sources(2);
+                break;
+            case "basal-fertilizer":
+            case "side-dress-1":
+            case "side-dress-2":
+            case "side-dress-3":
+            case "side-dress-4":
+                why = key.equals("basal-fertilizer")
+                        ? "Basal fertilizer supplies nutrients at planting and supports early establishment."
+                        : "Side-dressing places nutrients where developing plants can use them.";
+                sources = sources(1, 5, 6);
                 break;
             case "weed-2":
                 why = "Early weed control limits competition for water, nutrients, and light.";
-                sources = sources(1, 5, 8);
+                sources = sources(1, 5);
                 break;
             case "monitor-2":
             case "monitor-3":
             case "monitor-4":
             case "monitor-5":
                 why = "Regular scanning catches pests and disease early.";
-                sources = sources(1, 5, 8);
+                sources = sources(1, 5);
                 break;
             case "prune-2":
             case "prune-3":
             case "prune-4":
                 why = "Pruning improves airflow and helps keep the canopy manageable.";
-                sources = sources(1, 2, 8);
+                sources = sources(2);
                 break;
             case "hilling":
                 why = "Hilling supports the plant base and reduces the exposed root area.";
@@ -140,24 +138,22 @@ public final class TaskKnowledgeBase {
                 sources = sources(1, 5);
                 break;
             case "harvest-guidance":
-                why = "Careful harvesting reduces damage and helps mature fruit retain quality.";
-                sources = sources(1, 5, 8);
-                break;
             case "postharvest-handling":
-                why = "Prompt, careful handling limits physical damage and quality loss after harvest.";
-                sources = sources(1, 5, 8);
+                why = key.equals("harvest-guidance")
+                        ? "Careful harvesting reduces damage and helps mature fruit retain quality."
+                        : "Prompt, careful handling limits physical damage and quality loss after harvest.";
+                sources = sources(1, 5);
                 break;
             case "stop-indicator":
                 why = "Recording the crop stop point preserves a clear record of the completed program.";
-                sources = sources(1, 5, 8);
+                sources = sources(1);
                 break;
             case "phase1-transition":
             case "phase2-transition":
             case "phase3-transition":
             case "phase4-transition":
-                why = "Phase transitions align the next work with the crop's current stage.";
-                sources = sources(1, 5, 8);
-                break;
+                // Phase notes: summary of work done — no citations.
+                return phaseTransitionSummary(key);
             default:
                 return null;
         }
@@ -213,6 +209,41 @@ public final class TaskKnowledgeBase {
 
         result.append("\nSources:\n").append(sources);
         return result.toString();
+    }
+
+    /**
+     * Expanded text for phase-transition notes: what this phase covered, not citations.
+     */
+    private static String phaseTransitionSummary(String key) {
+        if ("phase1-transition".equals(key)) {
+            return "Phase 1 summary (Land & seed preparation):\n"
+                    + "• Prepare land — plow, harrow, and construct furrows/beds\n"
+                    + "• Confirm seeds and sow in seedbeds or trays\n"
+                    + "• Water seedlings daily (or as needed); optional hardening before transplant\n"
+                    + "• Next step when seedlings have 3–5 true leaves";
+        }
+        if ("phase2-transition".equals(key)) {
+            return "Phase 2 summary (Vegetative / establishment):\n"
+                    + "• Transplant seedlings; mulch and water in\n"
+                    + "• Basal fertilizer and early side-dressings; trellis if needed\n"
+                    + "• Weekly weeding/pruning and regular pest/disease scans\n"
+                    + "• Next step when plants start to flower";
+        }
+        if ("phase3-transition".equals(key)) {
+            return "Phase 3 summary (Flowering):\n"
+                    + "• Keep watering as needed during flowering\n"
+                    + "• Weekly pruning for airflow; continue pest/disease scans\n"
+                    + "• Later side-dressing / hilling as scheduled from transplant date\n"
+                    + "• Next step when flowering is widespread on many plants";
+        }
+        if ("phase4-transition".equals(key)) {
+            return "Phase 4 summary (Fruiting):\n"
+                    + "• Fourth side-dressing at peak flowering/fruit set\n"
+                    + "• Maintain watering, mulch care, and weekly pruning/cleanup\n"
+                    + "• Pest/disease scans about every 3 days\n"
+                    + "• Next step when fruits are ripening and ready for harvest picks";
+        }
+        return "Phase summary: review completed work, then answer the phase question to continue.";
     }
 
     /** Builds "Rn citation\nurl" lines for the given 1-based reference numbers. */

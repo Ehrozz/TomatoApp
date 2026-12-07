@@ -82,16 +82,18 @@ public final class DetectionTestLog {
     }
 
     /**
-     * Leaf-scan log, in its own file. The header is written only when the file is created.
-     * Rejected rows are included. Commas and newlines inside a cell are replaced the same way as the other logs.
+     * Leaf-scan log (gate + disease), in its own file. The header is written only when the file is created.
+     * Rejected rows are included. Old columns stay first; gate/disease columns are appended.
+     * Commas and newlines inside a cell are replaced the same way as the other logs.
      */
     public static synchronized void appendLeaf(Context context, String image, Map<String, String> r) {
         File dir = context.getExternalFilesDir("test_logs");
         if (dir == null || r == null) return;
-        File file = new File(dir, "detection_log_leaf.csv");
+        File file = new File(dir, "detection_log_leaf_v2.csv");
         boolean isNew = !file.exists();
         String header = "timestamp,image,leaf_norm,status,accepted,top1,top1_prob,top2,top2_prob,"
-                + "lead,probs,app_message,roi_rect,roi_crop_used,roi_blurred,move_closer,luminance";
+                + "lead,probs,app_message,roi_rect,roi_crop_used,roi_blurred,move_closer,luminance,"
+                + "gate_top1,gate_top1_prob,gate_probs,disease_model_ran,disease_top1,disease_top1_prob,disease_probs";
         try (FileWriter writer = new FileWriter(file, true)) {
             if (isNew) writer.write(header + "\n");
             String time = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date());
@@ -101,7 +103,10 @@ public final class DetectionTestLog {
                     r.get("top1Name"), r.get("top1Prob"), r.get("top2Name"), r.get("top2Prob"),
                     r.get("lead"), r.get("leafProbs"), r.get("rejectionReason"),
                     r.get("roiRect"), r.get("roiCropUsed"), r.get("roiBlurred"), r.get("moveCloser"),
-                    r.get("luminance")
+                    r.get("luminance"),
+                    r.get("gateTop1"), r.get("gateTop1Prob"), r.get("gateProbs"),
+                    r.get("diseaseModelRan"), r.get("diseaseTop1"), r.get("diseaseTop1Prob"),
+                    r.get("diseaseProbs")
             };
             StringBuilder row = new StringBuilder();
             for (int i = 0; i < cols.length; i++) {

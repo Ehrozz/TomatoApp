@@ -31,6 +31,7 @@ import com.android.tomatoapp.analytics.data.AreaFormat;
 import com.android.tomatoapp.analytics.data.FinanceSummary;
 import com.android.tomatoapp.analytics.data.DiseaseExportGroup;
 import com.android.tomatoapp.analytics.data.ResearchExporter;
+import com.android.tomatoapp.core.network.LocalDataManager;
 import com.android.tomatoapp.core.ui.BaseBottomNavActivity;
 import com.android.tomatoapp.detection.data.DetectionHistoryManager;
 import com.android.tomatoapp.detection.ui.DetectionResults;
@@ -54,6 +55,8 @@ import com.github.mikephil.charting.data.LineData;
 import com.github.mikephil.charting.data.LineDataSet;
 import com.github.mikephil.charting.formatter.IndexAxisValueFormatter;
 import com.google.android.material.button.MaterialButtonToggleGroup;
+import com.google.firebase.auth.FirebaseAuth;
+import com.google.firebase.auth.FirebaseUser;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -791,9 +794,7 @@ public class AnalyticsActivity extends BaseBottomNavActivity {
     }
 
     private BarChart diseaseChart(List<DiseaseExportGroup.Row> rows) {
-        BarChart chart = new BarChart(this);
-        chart.setLayoutParams(new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(200)));
+        int labelCount = 0;
         Map<String, Integer> counts = new HashMap<>();
         for (DiseaseExportGroup.Row row : rows) {
             String disease = row.disease != null && !row.disease.isEmpty() ? row.disease : "Unknown";
@@ -805,26 +806,60 @@ public class AnalyticsActivity extends BaseBottomNavActivity {
         List<String> labels = new ArrayList<>();
         for (int i = 0; i < sorted.size(); i++) {
             bars.add(new BarEntry(i, sorted.get(i).getValue()));
-            labels.add(sorted.get(i).getKey());
+            labels.add(shortDiseaseLabel(sorted.get(i).getKey()));
+            labelCount++;
         }
+        // Extra bottom room for rotated labels; grow height when many categories.
+        int chartHeight = dp(labelCount > 4 ? 280 : 240);
+        BarChart chart = new BarChart(this);
+        chart.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, chartHeight));
+        chart.setExtraBottomOffset(28f);
+        chart.setExtraTopOffset(8f);
+        chart.setMinOffset(8f);
         BarDataSet dataSet = new BarDataSet(bars, "Scans");
         dataSet.setColors(getResources().getColor(R.color.sidebar_dark_green, null),
                 getResources().getColor(R.color.tomato_red, null),
                 getResources().getColor(R.color.fresh_green, null),
                 getResources().getColor(R.color.scan_blue, null));
-        dataSet.setValueTextSize(12f);
-        chart.setData(new BarData(dataSet));
-        chart.getXAxis().setValueFormatter(new IndexAxisValueFormatter(labels));
-        chart.getXAxis().setGranularity(1f);
-        chart.getXAxis().setGranularityEnabled(true);
-        chart.getXAxis().setPosition(XAxis.XAxisPosition.BOTTOM);
-        chart.getXAxis().setDrawGridLines(false);
+        dataSet.setValueTextSize(11f);
+        BarData barData = new BarData(dataSet);
+        if (labelCount > 0) {
+            barData.setBarWidth(Math.min(0.85f, 0.55f + (0.3f / labelCount)));
+        }
+        chart.setData(barData);
+        chart.setFitBars(true);
+        XAxis xAxis = chart.getXAxis();
+        xAxis.setValueFormatter(new IndexAxisValueFormatter(labels));
+        xAxis.setGranularity(1f);
+        xAxis.setGranularityEnabled(true);
+        xAxis.setLabelCount(labelCount);
+        xAxis.setPosition(XAxis.XAxisPosition.BOTTOM);
+        xAxis.setDrawGridLines(false);
+        xAxis.setTextSize(10f);
+        xAxis.setLabelRotationAngle(labelCount > 2 ? -40f : 0f);
+        xAxis.setAvoidFirstLastClipping(true);
         chart.getAxisLeft().setDrawGridLines(false);
+        chart.getAxisLeft().setGranularity(1f);
+        chart.getAxisLeft().setAxisMinimum(0f);
         chart.getAxisRight().setEnabled(false);
         chart.getDescription().setEnabled(false);
         chart.getLegend().setEnabled(false);
+        chart.setTouchEnabled(true);
+        chart.setDragEnabled(labelCount > 4);
+        chart.setScaleEnabled(false);
         chart.invalidate();
         return chart;
+    }
+
+    /** Short X-axis labels so disease names do not overlap. */
+    private String shortDiseaseLabel(String name) {
+        if (name == null || name.isEmpty()) return "Unknown";
+        // Drop scientific names in parentheses for the chart axis.
+        int paren = name.indexOf(" (");
+        String base = paren > 0 ? name.substring(0, paren) : name;
+        if (base.length() <= 14) return base;
+        return base.substring(0, 13) + "…";
     }
 
     private void openDetection(JSONObject entry) {
@@ -1172,8 +1207,20 @@ public class AnalyticsActivity extends BaseBottomNavActivity {
         if (actualYieldKg != null) {
             if (program.totalYield > 0) {
                 actualYieldKg.setVisibility(View.VISIBLE);
-                actualYieldKg.setText(String.format(Locale.getDefault(),
-                        "Actual yield (kg): %,.2f", program.totalYield));
+                FirebaseUser analyticsUser = FirebaseAuth.getInstance().getCurrentUser();
+                double harvestIncome = 0;
+                if (analyticsUser != null && program.id != null) {
+                    harvestIncome = LocalDataManager.getInstance(this)
+                            .sumLocalHarvestIncome(analyticsUser.getUid(), program.id);
+                }
+                if (harvestIncome > 0) {
+                    actualYieldKg.setText(String.format(Locale.getDefault(),
+                            "Actual yield: %,.2f kg · Harvest income ₱%,.0f",
+                            program.totalYield, harvestIncome));
+                } else {
+                    actualYieldKg.setText(String.format(Locale.getDefault(),
+                            "Actual yield (kg): %,.2f", program.totalYield));
+                }
             } else {
                 actualYieldKg.setVisibility(View.GONE);
             }

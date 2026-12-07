@@ -200,7 +200,10 @@ public class CameraInterface extends BaseBottomNavActivity {
             @Override
             public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
                 if (position == 0) {
-                    selectedCultivarLabel = getString(R.string.detection_cultivar_unspecified);
+                    selectedCultivarLabel = !TextUtils.isEmpty(linkedCultivarName)
+                            ? linkedCultivarName
+                            : getString(R.string.detection_cultivar_unspecified);
+                    // Keep the program that launched this scan (Daily Tasks / Plant Monitoring).
                     linkedProgramId = launchProgramId;
                     return;
                 }
@@ -208,6 +211,10 @@ public class CameraInterface extends BaseBottomNavActivity {
                 if (index >= 0 && index < programOptions.size()) {
                     WorkProgramEntity entity = programOptions.get(index);
                     linkedProgramId = entity.id;
+                    // Keep launchProgramId aligned so "unspecified" does not drop the link.
+                    if (TextUtils.isEmpty(launchProgramId)) {
+                        launchProgramId = entity.id;
+                    }
                     selectedCultivarLabel = entity.cultivarName != null
                             ? entity.cultivarName
                             : getString(R.string.detection_cultivar_unspecified);
@@ -342,6 +349,8 @@ public class CameraInterface extends BaseBottomNavActivity {
         setContentView(R.layout.activity_camera_interface);
 
         setupBottomNavigation();
+        com.android.tomatoapp.notifications.NotificationChannels.ensureCreated(this);
+        com.android.tomatoapp.notifications.NotificationPermissionHelper.ensurePermission(this);
 
         // Hide action bar for full-screen camera experience
         if (getSupportActionBar() != null) {
@@ -1022,7 +1031,7 @@ public class CameraInterface extends BaseBottomNavActivity {
     }
 
     /**
-     * Leaf scans use leaf_model.tflite. No ripeness line is written.
+     * Leaf scans use the gate + disease TFLite pair. No ripeness line is written.
      * The pest model is the only one left on the older path below.
      */
     private HashMap<String, String> runLeafDetection(Uri imageUri) {
@@ -1049,6 +1058,13 @@ public class CameraInterface extends BaseBottomNavActivity {
             LeafScanRunner.Scan scan = leafScanRunner.analyze(this, modelInput);
             results.put("leafNorm", scan.error != null ? "" : scan.norm);
             results.put("leafProbs", scan.error != null ? "" : scan.probs);
+            results.put("gateTop1", scan.error != null ? "" : scan.gateTop1);
+            results.put("gateTop1Prob", scan.error != null ? "" : scan.gateTop1Prob);
+            results.put("gateProbs", scan.error != null ? "" : scan.gateProbs);
+            results.put("diseaseModelRan", scan.error != null ? "" : String.valueOf(scan.diseaseModelRan));
+            results.put("diseaseTop1", scan.error != null ? "" : scan.diseaseTop1);
+            results.put("diseaseTop1Prob", scan.error != null ? "" : scan.diseaseTop1Prob);
+            results.put("diseaseProbs", scan.error != null ? "" : scan.diseaseProbs);
             if (scan.error != null || scan.decision == null) {
                 String reason = scan.error == null ? "Leaf detection failed." : scan.error;
                 results.put("title", "Model Error");
@@ -1077,7 +1093,8 @@ public class CameraInterface extends BaseBottomNavActivity {
             results.put("lead", String.format(Locale.US, "%.4f", lead));
             results.put("minConfidence", "0.80");
             results.put("minLead", "0.15");
-            results.put("topPredictions", scan.topPredictions);
+            // Unified UI: disease top-3 only when accepted; never gate classes / rejected lists.
+            results.put("topPredictions", accepted ? scan.topPredictions : "");
             if (!accepted) {
                 results.put("accuracy", "0%");
                 results.put("description", results.get("rejectionReason"));
@@ -1089,9 +1106,8 @@ public class CameraInterface extends BaseBottomNavActivity {
             results.put("conditionType", decision.conditionType);
             results.put("notificationTitle", decision.notificationTitle);
             results.put("notificationMessage", decision.notificationMessage);
-            if (!TextUtils.isEmpty(decision.rejectionReason)) {
-                results.put("confidenceWarning", decision.rejectionReason);
-            }
+            results.put("confidenceWarning",
+                    TextUtils.isEmpty(decision.rejectionReason) ? "" : decision.rejectionReason);
             DiseaseInfo info = DiseaseData.getDiseaseInfo(decision.lookupKey);
             StringBuilder description = new StringBuilder();
             if (!TextUtils.isEmpty(decision.rejectionReason)) {
@@ -1607,13 +1623,18 @@ public class CameraInterface extends BaseBottomNavActivity {
                 detectionResults.getOrDefault("confidenceWarning", "")
         );
         DetectionHistoryManager.setScanDate(this, imageUriString, scanDate());
+        createDetectionFollowUpTasks(detectionResults, imageUriString);
         persistDetectionForProgram(detectionResults, imageUri);
+        if (detectionResults != null && !TextUtils.isEmpty(linkedProgramId)) {
+            detectionResults.put("programId", linkedProgramId);
+        }
         NotificationUseCases.notifyDiseaseDetection(
                 this,
                 imageUriString,
                 detectionResults,
                 selectedCultivarLabel != null ? selectedCultivarLabel : "Tomato",
-                selectedPhase
+                selectedPhase,
+                linkedProgramId
         );
 
         Intent intent = new Intent(this, DetectionResults.class);
@@ -1746,6 +1767,48 @@ public class CameraInterface extends BaseBottomNavActivity {
         runOnUiThread(() ->
                 Toast.makeText(this, R.string.monitor_detection_saved_to_program, Toast.LENGTH_SHORT).show()
         );
+    }
+
+    private void createDetectionFollowUpTasks(HashMap<String, String> detectionResults, String imageUriString) {
+        if (detectionResults == null) return;
+        if (TextUtils.isEmpty(linkedProgramId)) {
+            Log.w(TAG, "Skip detection follow-up tasks: no linked work program");
+            runOnUiThread(() -> Toast.makeText(this,
+                    "Link a work program to add treatment tasks to Daily Tasks.",
+                    Toast.LENGTH_LONG).show());
+            return;
+        }
+        FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
+        if (user == null) {
+            Log.w(TAG, "Skip detection follow-up tasks: user not signed in");
+            return;
+        }
+        String dueDate = scanDate();
+        String detectionId = imageUriString != null ? imageUriString : String.valueOf(scanTimestamp());
+        java.util.List<com.android.tomatoapp.detection.data.DetectionActionEntity> actions =
+                com.android.tomatoapp.detection.data.DetectionActionGenerator.buildFromDetectionResults(
+                        user.getUid(),
+                        linkedProgramId,
+                        detectionId,
+                        detectionResults,
+                        dueDate
+                );
+        if (actions.isEmpty()) {
+            Log.w(TAG, "No detection follow-up tasks generated for "
+                    + detectionResults.get("title") + " on " + dueDate);
+            return;
+        }
+        int saved = com.android.tomatoapp.core.network.LocalDataManager.getInstance(this)
+                .saveDetectionActionsSync(actions);
+        Log.d(TAG, "Created " + saved + " detection follow-up tasks for program "
+                + linkedProgramId + " due " + dueDate);
+        if (saved > 0) {
+            final int count = saved;
+            final String dateLabel = dueDate;
+            runOnUiThread(() -> Toast.makeText(this,
+                    count + " treatment/follow-up task(s) added to Daily Tasks for " + dateLabel,
+                    Toast.LENGTH_LONG).show());
+        }
     }
 
     private void persistDetectionLog(String userId,

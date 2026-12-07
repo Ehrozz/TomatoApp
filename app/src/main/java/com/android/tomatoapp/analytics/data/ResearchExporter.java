@@ -4,6 +4,7 @@ import android.content.Context;
 
 import com.android.tomatoapp.common.utils.PhaseHelper;
 import com.android.tomatoapp.core.database.AppDatabase;
+import com.android.tomatoapp.core.network.LocalDataManager;
 import com.android.tomatoapp.weather.data.WeatherData;
 import com.android.tomatoapp.weather.data.WeatherDataDao;
 import com.android.tomatoapp.workprogram.data.WorkProgramEntity;
@@ -53,9 +54,25 @@ public class ResearchExporter {
             FileWriter writer = new FileWriter(csvFile);
 
             writer.append(csvHeader()).append('\n');
+            FirebaseUser exportUser = FirebaseAuth.getInstance().getCurrentUser();
+            String exportUid = exportUser != null ? exportUser.getUid() : null;
+            LocalDataManager ldm = LocalDataManager.getInstance(context);
             for (WorkProgramEntity program : programs) {
                 if (program == null) continue;
-                writer.append(csvRow(program)).append('\n');
+                int picks = 0;
+                double harvestIncome = 0;
+                double loggedExpenses = 0;
+                String lastHarvest = "";
+                if (exportUid != null && program.id != null) {
+                    List<com.android.tomatoapp.financial.data.HarvestLogEntity> logs =
+                            ldm.getHarvestLogsFromLocal(exportUid, program.id);
+                    picks = logs != null ? logs.size() : 0;
+                    harvestIncome = ldm.sumLocalHarvestIncome(exportUid, program.id);
+                    loggedExpenses = ldm.sumLocalDailyExpenses(exportUid, program.id);
+                    lastHarvest = latestHarvestDate(logs);
+                }
+                writer.append(csvRow(program, picks, harvestIncome, loggedExpenses, lastHarvest))
+                        .append('\n');
             }
             
             writer.flush();
@@ -92,15 +109,28 @@ public class ResearchExporter {
             writer.append("Program ID,Cultivar,Planting Date,Harvest Date,Area (hectare),Season,Season Month,Is Off-Season,");
             writer.append("Projected Income (PHP),Projected Expenses (PHP),Projected Net Income (PHP),");
             writer.append("Plants Planted,Estimated Yield (kg),Estimated Yield (kg/hectare),Estimated Harvest Date,");
-            writer.append("Actual Yield (kg/hectare),Total Yield (kg),Completion Rate (%),");
+            writer.append("Actual Yield (kg/hectare),Total Yield (kg),Harvest Picks (count),Harvest Income (PHP),Net Income (PHP),Completion Rate (%),");
             writer.append("Avg Temperature (°C),Avg Min Temp (°C),Avg Max Temp (°C),");
             writer.append("Total Precipitation (mm),Avg Humidity (%),");
             writer.append("Min Temperature (°C),Max Temperature (°C),Max Daily Precipitation (mm),");
             writer.append("Days Tracked\n");
+
+            FirebaseUser exportUser = FirebaseAuth.getInstance().getCurrentUser();
+            String exportUid = exportUser != null ? exportUser.getUid() : null;
+            LocalDataManager ldm = LocalDataManager.getInstance(context);
             
             // Write data rows
             for (WorkProgramEntity program : programs) {
                 WeatherData weather = weatherDao.getByProgramId(program.id);
+                int harvestPicks = (exportUid != null && program.id != null)
+                        ? ldm.getHarvestLogsFromLocal(exportUid, program.id).size() : 0;
+                double harvestIncome = (exportUid != null && program.id != null)
+                        ? ldm.sumLocalHarvestIncome(exportUid, program.id) : 0;
+                double loggedExpenses = (exportUid != null && program.id != null)
+                        ? ldm.sumLocalDailyExpenses(exportUid, program.id) : 0;
+                if (loggedExpenses <= 0) {
+                    loggedExpenses = Math.max(program.loggedExpensesTotal, program.loggedExpenses);
+                }
                 
                 writer.append(escapeCsv(program.id)).append(",");
                 writer.append(escapeCsv(program.cultivarName)).append(",");
@@ -120,6 +150,12 @@ public class ResearchExporter {
                 writer.append(escapeCsv(program.estimatedHarvestDate)).append(",");
                 writer.append(String.format(Locale.getDefault(), "%.2f", program.actualYield)).append(",");
                 writer.append(String.format(Locale.getDefault(), "%.2f", program.totalYield)).append(",");
+                writer.append(String.valueOf(harvestPicks)).append(",");
+                writer.append(String.format(Locale.getDefault(), "%.2f", harvestIncome)).append(",");
+                double weatherActualNet = actualNetIncome(
+                        program, harvestPicks, harvestIncome, loggedExpenses);
+                writer.append(FinanceSummary.available(weatherActualNet)
+                        ? String.format(Locale.getDefault(), "%.2f", weatherActualNet) : "").append(",");
                 writer.append(String.format(Locale.getDefault(), "%.2f", program.completionRate)).append(",");
                 
                 if (weather != null) {
@@ -201,11 +237,34 @@ public class ResearchExporter {
     }
 
     static String csvRow(WorkProgramEntity program) {
-        return join(true, program == null ? new WorkProgramEntity() : program);
+        return csvRow(program, 0, 0, 0, "");
+    }
+
+    static String csvRow(WorkProgramEntity program, int harvestPicks, double harvestIncome) {
+        return csvRow(program, harvestPicks, harvestIncome, 0, "");
+    }
+
+    static String csvRow(WorkProgramEntity program, int harvestPicks, double harvestIncome,
+                         double loggedExpenses) {
+        return csvRow(program, harvestPicks, harvestIncome, loggedExpenses, "");
+    }
+
+    static String csvRow(WorkProgramEntity program, int harvestPicks, double harvestIncome,
+                         double loggedExpenses, String lastHarvestDate) {
+        return join(true, program == null ? new WorkProgramEntity() : program,
+                harvestPicks, harvestIncome, loggedExpenses, lastHarvestDate);
     }
 
     private static String join(boolean values, WorkProgramEntity program) {
-        String[] cells = values ? csvCells(program) : csvHeaders();
+        return join(values, program, 0, 0, 0, "");
+    }
+
+    private static String join(boolean values, WorkProgramEntity program,
+                               int harvestPicks, double harvestIncome, double loggedExpenses,
+                               String lastHarvestDate) {
+        String[] cells = values
+                ? csvCells(program, harvestPicks, harvestIncome, loggedExpenses, lastHarvestDate)
+                : csvHeaders();
         StringBuilder line = new StringBuilder();
         for (int i = 0; i < cells.length; i++) {
             if (i > 0) line.append(',');
@@ -224,6 +283,8 @@ public class ResearchExporter {
                 "Is Off-Season", "Estimated Harvest Date", "Harvest Date (actual)",
                 "Avg Fruits per Plant (fruits/plant)", "Avg Fruit Weight (g/fruit)", "Expected Loss (%)",
                 "Selling Price (PHP/kg)", "Estimated Yield (kg)", "Actual Yield (kg)", "Actual Yield (kg/ha)",
+                "Harvest Picks (count)", "Harvest Income (PHP)", "Net Income (PHP)",
+                "Last Harvest Date",
                 "Yield Used (kg)", "Yield Basis", "Yield per Hectare (kg/ha)", "Yield per Plant (kg/plant)",
                 "Income per Hectare (PHP/ha)", "Expenses per Hectare (PHP/ha)", "Profit per Hectare (PHP/ha)",
                 "Margin (%)", "ROI (%)", "Break-even Yield (kg)",
@@ -235,12 +296,23 @@ public class ResearchExporter {
         };
     }
 
-    private static String[] csvCells(WorkProgramEntity program) {
+    private static String[] csvCells(WorkProgramEntity program,
+                                     int harvestPicks,
+                                     double harvestIncome,
+                                     double loggedExpenses,
+                                     String lastHarvestDate) {
         FinanceSummary finance = FinanceSummary.of(program);
         boolean saved = finance.saved;
         String season = FinanceSummary.seasonName(program);
         String offSeason = "Off-season".equals(season) ? "Yes" : "On-season".equals(season) ? "No" : "";
         int month = program.seasonMonth;
+        double logged = loggedExpenses > 0
+                ? loggedExpenses
+                : Math.max(finance.loggedToDate, Math.max(program.loggedExpensesTotal, program.loggedExpenses));
+        String lastPick = FinanceSummary.isoDay(lastHarvestDate);
+        if (lastPick.isEmpty() && harvestPicks > 0) {
+            lastPick = FinanceSummary.isoDay(program.harvestDate);
+        }
         return new String[] {
                 text(program.id),
                 text(program.cultivarName),
@@ -268,6 +340,10 @@ public class ResearchExporter {
                 positive(program.estimatedYieldKg),
                 positive(program.totalYield),
                 actualYieldPerHa(program),
+                String.valueOf(harvestPicks),
+                number(harvestIncome),
+                actualNetCell(program, harvestPicks, harvestIncome, logged),
+                lastPick,
                 financeNumber(finance.yieldUsedKg, saved),
                 saved ? finance.yieldBasis : "",
                 financeNumber(finance.yieldPerHa, saved),
@@ -294,6 +370,56 @@ public class ResearchExporter {
                 number(program.phase4Completion),
                 number(program.phase5Completion)
         };
+    }
+
+    /** Latest pick calendar date from harvest logs (yyyy-MM-dd). */
+    static String latestHarvestDate(List<com.android.tomatoapp.financial.data.HarvestLogEntity> logs) {
+        if (logs == null || logs.isEmpty()) return "";
+        String bestDate = "";
+        long bestTs = -1L;
+        for (com.android.tomatoapp.financial.data.HarvestLogEntity log : logs) {
+            if (log == null) continue;
+            String d = FinanceSummary.isoDay(log.harvestDate);
+            if (d.isEmpty()) continue;
+            if (bestDate.isEmpty()
+                    || d.compareTo(bestDate) > 0
+                    || (d.equals(bestDate) && log.timestamp > bestTs)) {
+                bestDate = d;
+                bestTs = log.timestamp;
+            }
+        }
+        return bestDate;
+    }
+
+    /** Harvest income − logged expenses when picks exist; else adjusted figures if saved. */
+    private static String actualNetCell(WorkProgramEntity program,
+                                        int harvestPicks,
+                                        double harvestIncome,
+                                        double loggedExpenses) {
+        double net = actualNetIncome(program, harvestPicks, harvestIncome, loggedExpenses);
+        if (!FinanceSummary.available(net)) return "";
+        return number(net);
+    }
+
+    static double actualNetIncome(WorkProgramEntity program,
+                                  int harvestPicks,
+                                  double harvestIncome,
+                                  double loggedExpenses) {
+        if (program == null) return FinanceSummary.UNAVAILABLE;
+        double logged = loggedExpenses > 0
+                ? loggedExpenses
+                : Math.max(program.loggedExpensesTotal, program.loggedExpenses);
+        if (harvestPicks > 0 || harvestIncome > 0 || program.totalYield > 0) {
+            double income = harvestIncome > 0
+                    ? harvestIncome
+                    : (program.adjustedIncome > 0 ? program.adjustedIncome : 0);
+            return income - logged;
+        }
+        if (program.adjustedIncome > 0) {
+            double expenses = program.adjustedExpenses > 0 ? program.adjustedExpenses : logged;
+            return program.adjustedIncome - expenses;
+        }
+        return FinanceSummary.UNAVAILABLE;
     }
 
     private static String actualYieldPerHa(WorkProgramEntity program) {

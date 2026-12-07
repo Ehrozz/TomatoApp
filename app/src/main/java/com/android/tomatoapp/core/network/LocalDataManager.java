@@ -3,18 +3,25 @@ package com.android.tomatoapp.core.network;
 import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.TextUtils;
 import android.util.Log;
 
 import androidx.annotation.NonNull;
 
 import com.android.tomatoapp.common.models.UserLocationEntity;
+import com.android.tomatoapp.common.utils.AppClock;
 import com.android.tomatoapp.core.database.AppDatabase;
 import com.android.tomatoapp.core.sync.OfflineSyncRules;
 import com.android.tomatoapp.core.sync.SyncActionEntity;
+import com.android.tomatoapp.detection.data.DetectionActionEntity;
+import com.android.tomatoapp.detection.data.DetectionActionGenerator;
 import com.android.tomatoapp.detection.data.DetectionHistoryEntity;
 import com.android.tomatoapp.detection.data.DetectionHistoryManager;
 import com.android.tomatoapp.financial.data.CalculationEntity;
 import com.android.tomatoapp.financial.data.CalculationModel;
+import com.android.tomatoapp.financial.data.DailyExpenseEntity;
+import com.android.tomatoapp.financial.data.DailyExpenseMath;
+import com.android.tomatoapp.financial.data.HarvestLogEntity;
 import com.android.tomatoapp.notifications.NotificationPreferences;
 import com.android.tomatoapp.season.data.SeasonHelper;
 import com.android.tomatoapp.settings.data.SettingsEntity;
@@ -119,6 +126,8 @@ public class LocalDataManager {
 
                                     WorkProgramEntity remoteEntity = parseWorkProgramFromSnapshot(child, programId, userId);
                                     if (remoteEntity != null) {
+                                        // Undo mistaken top-level estimatedYieldPerHa rename; keep actualYield.
+                                        restoreActualYieldFirebaseKey(dbRef.child(programId), child);
                                         WorkProgramEntity local = localMap.get(programId);
                                         // Conflict Resolution: Latest update wins
                                         if (local == null || remoteEntity.lastUpdated > local.lastUpdated) {
@@ -235,6 +244,12 @@ public class LocalDataManager {
             targetRef = rootRef.child("locations").child(action.entityId);
         } else if ("task_meta".equals(action.entityType)) {
             targetRef = taskMetaRef(rootRef, action.entityId);
+        } else if ("daily_expense".equals(action.entityType)) {
+            targetRef = dailyExpenseRef(rootRef, action.entityId);
+        } else if ("harvest_log".equals(action.entityType)) {
+            targetRef = harvestLogRef(rootRef, action.entityId);
+        } else if ("detection_action".equals(action.entityType)) {
+            targetRef = detectionActionRef(rootRef, action.entityId);
         }
         if (targetRef == null) {
             Log.e(TAG, "Skipping queued action with no target: " + action.entityType);
@@ -280,6 +295,60 @@ public class LocalDataManager {
                     return true;
                 }
                 Tasks.await(targetRef.updateChildren(data), SYNC_AWAIT_SECONDS, TimeUnit.SECONDS);
+            } else if ("daily_expense".equals(action.entityType)) {
+                int expenseSep = action.entityId == null ? -1 : action.entityId.indexOf('|');
+                String expenseProgramId = expenseSep > 0
+                        ? action.entityId.substring(0, expenseSep) : null;
+                if (expenseProgramId != null && deletedProgramIds.contains(expenseProgramId)) {
+                    database.syncActionDao().delete(action);
+                    Log.d(TAG, "Dropped queued daily expense for deleted program " + expenseProgramId);
+                    return true;
+                }
+                Object payload = dailyExpensePayload(action);
+                if (payload == null) {
+                    database.syncActionDao().delete(action);
+                    Log.d(TAG, "Dropped queued daily expense; local row is gone " + action.entityId);
+                    return true;
+                }
+                Tasks.await(targetRef.setValue(payload), SYNC_AWAIT_SECONDS, TimeUnit.SECONDS);
+                if (expenseProgramId != null) {
+                    double total = sumLocalDailyExpenses(action.userId, expenseProgramId);
+                    Tasks.await(rootRef.child("workPrograms").child(expenseProgramId)
+                                    .child("loggedExpensesTotal").setValue(total),
+                            SYNC_AWAIT_SECONDS, TimeUnit.SECONDS);
+                }
+            } else if ("harvest_log".equals(action.entityType)) {
+                int harvestSep = action.entityId == null ? -1 : action.entityId.indexOf('|');
+                String harvestProgramId = harvestSep > 0
+                        ? action.entityId.substring(0, harvestSep) : null;
+                if (harvestProgramId != null && deletedProgramIds.contains(harvestProgramId)) {
+                    database.syncActionDao().delete(action);
+                    Log.d(TAG, "Dropped queued harvest log for deleted program " + harvestProgramId);
+                    return true;
+                }
+                Object harvestPayload = harvestLogPayload(action);
+                if (harvestPayload == null) {
+                    database.syncActionDao().delete(action);
+                    Log.d(TAG, "Dropped queued harvest log; local row is gone " + action.entityId);
+                    return true;
+                }
+                Tasks.await(targetRef.setValue(harvestPayload), SYNC_AWAIT_SECONDS, TimeUnit.SECONDS);
+                if (harvestProgramId != null) {
+                    applyHarvestTotalsToFirebase(rootRef, action.userId, harvestProgramId);
+                }
+            } else if ("detection_action".equals(action.entityType)) {
+                DetectionActionEntity entity = database.detectionActionDao().getById(action.entityId);
+                if (entity == null) {
+                    database.syncActionDao().delete(action);
+                    Log.d(TAG, "Dropped queued detection action; local row is gone " + action.entityId);
+                    return true;
+                }
+                if (entity.programId != null && deletedProgramIds.contains(entity.programId)) {
+                    database.syncActionDao().delete(action);
+                    return true;
+                }
+                Tasks.await(targetRef.setValue(serializeDetectionAction(entity)),
+                        SYNC_AWAIT_SECONDS, TimeUnit.SECONDS);
             }
             database.syncActionDao().delete(action);
             Log.d(TAG, "Queue action finished " + action.queueId);
@@ -303,7 +372,13 @@ public class LocalDataManager {
         data.put("season", entity.season);
         data.put("seasonMonth", entity.seasonMonth);
         data.put("isOffSeason", entity.isOffSeason);
-        data.put("actualYield", entity.actualYield);
+        // Realized harvest kg/ha uses actualYield. farmMetrics/estimatedYieldPerHa is calculator-only.
+        if (entity.actualYield != 0) {
+            data.put("actualYield", entity.actualYield);
+        }
+        // Clear mistaken rename leftovers at top level (does not touch farmMetrics/).
+        data.put("actualYieldPerHa", null);
+        data.put("estimatedYieldPerHa", null);
         data.put("totalYield", entity.totalYield);
         data.put("completionRate", entity.completionRate);
         data.put("phase1Completion", entity.phase1Completion);
@@ -348,6 +423,551 @@ public class LocalDataManager {
         return data;
     }
 
+
+    /** Pull all daily expense nodes for the user's work programs into Room. */
+    public void syncDailyExpensesFromFirebase(String userId) {
+        executorService.execute(() -> {
+            try {
+                DatabaseReference programsRef = FirebaseDatabase.getInstance()
+                        .getReference("users")
+                        .child(userId)
+                        .child("workPrograms");
+                DataSnapshot programsSnap = Tasks.await(programsRef.get(), SYNC_AWAIT_SECONDS, TimeUnit.SECONDS);
+                if (programsSnap == null || !programsSnap.exists()) return;
+                for (DataSnapshot programSnap : programsSnap.getChildren()) {
+                    String programId = programSnap.getKey();
+                    if (programId == null) continue;
+                    DataSnapshot dailyRoot = programSnap.child("dailyExpenses");
+                    if (!dailyRoot.exists()) continue;
+                    for (DataSnapshot dateSnap : dailyRoot.getChildren()) {
+                        String dateKey = dateSnap.getKey();
+                        if (dateKey == null) continue;
+                        String syncId = DailyExpenseEntity.syncEntityId(programId, dateKey);
+                        if (database.syncActionDao().countForEntity(syncId, "daily_expense") > 0) {
+                            continue; // keep local pending write
+                        }
+                        upsertDailyExpenseFromSnapshot(userId, programId, dateKey, dateSnap);
+                    }
+                    WorkProgramEntity program = database.workProgramDao().getById(programId);
+                    if (program != null) {
+                        program.loggedExpensesTotal = sumLocalDailyExpenses(userId, programId);
+                        database.workProgramDao().upsert(program);
+                    }
+                }
+                Log.d(TAG, "Synced daily expenses for user " + userId);
+            } catch (Exception e) {
+                Log.e(TAG, "Error syncing daily expenses", e);
+            }
+        });
+    }
+
+    public void saveDailyExpense(String userId, String programId, String dateKey,
+                                 java.util.Map<String, Object> expenses) {
+        saveDailyExpense(userId, programId, dateKey, expenses, null);
+    }
+
+    public void saveDailyExpense(String userId, String programId, String dateKey,
+                                 java.util.Map<String, Object> expenses, LocalWriteCallback callback) {
+        executorService.execute(() -> {
+            try {
+                if (userId == null || programId == null || dateKey == null || expenses == null) {
+                    throw new IllegalArgumentException("Daily expense fields are required");
+                }
+                long now = System.currentTimeMillis();
+                if (!expenses.containsKey("timestamp")) {
+                    expenses.put("timestamp", now);
+                }
+                String json = toJsonValue(expenses).toString();
+                DailyExpenseEntity entity = new DailyExpenseEntity(
+                        DailyExpenseEntity.buildId(userId, programId, dateKey),
+                        userId,
+                        programId,
+                        dateKey,
+                        json,
+                        DailyExpenseMath.asDouble(expenses.get("timestamp")) > 0
+                                ? (long) DailyExpenseMath.asDouble(expenses.get("timestamp"))
+                                : now,
+                        now
+                );
+                database.dailyExpenseDao().upsert(entity);
+
+                String syncId = DailyExpenseEntity.syncEntityId(programId, dateKey);
+                database.syncActionDao().deleteForEntity(syncId, "daily_expense");
+                database.syncActionDao().insert(new SyncActionEntity(
+                        userId, "daily_expense", syncId, "UPDATE", json));
+
+                double programTotal = sumLocalDailyExpenses(userId, programId);
+                WorkProgramEntity program = database.workProgramDao().getById(programId);
+                if (program != null) {
+                    program.loggedExpensesTotal = programTotal;
+                    program.lastUpdated = now;
+                    database.workProgramDao().upsert(program);
+                }
+
+                Log.d(TAG, "Saved daily expense " + syncId + " locally and queued UPDATE");
+                if (isOnline(context)) processSyncQueue(context, userId);
+                if (callback != null) mainHandler.post(callback::onSuccess);
+            } catch (Exception e) {
+                Log.e(TAG, "Error saving daily expense locally", e);
+                if (callback != null) mainHandler.post(() -> callback.onFailure(e));
+            }
+        });
+    }
+
+    public DailyExpenseEntity getDailyExpenseFromLocal(String userId, String programId, String dateKey) {
+        try {
+            return database.dailyExpenseDao().getByKey(userId, programId, dateKey);
+        } catch (Exception e) {
+            Log.e(TAG, "Error reading daily expense from local", e);
+            return null;
+        }
+    }
+
+    public List<DailyExpenseEntity> getDailyExpensesFromLocal(String userId, String programId) {
+        try {
+            return database.dailyExpenseDao().getByProgram(userId, programId);
+        } catch (Exception e) {
+            Log.e(TAG, "Error reading daily expenses from local", e);
+            return new ArrayList<>();
+        }
+    }
+
+    public double sumLocalDailyExpenses(String userId, String programId) {
+        double total = 0.0;
+        for (DailyExpenseEntity entity : getDailyExpensesFromLocal(userId, programId)) {
+            total += DailyExpenseMath.sumExpensesJson(entity.expensesJson);
+        }
+        return total;
+    }
+
+    public boolean hasPendingDailyExpenseSync(String programId, String dateKey) {
+        try {
+            return database.syncActionDao()
+                    .countForEntity(DailyExpenseEntity.syncEntityId(programId, dateKey), "daily_expense") > 0;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** Pull harvest log nodes for the user's work programs into Room. */
+    public void syncHarvestLogsFromFirebase(String userId) {
+        executorService.execute(() -> {
+            try {
+                DatabaseReference programsRef = FirebaseDatabase.getInstance()
+                        .getReference("users")
+                        .child(userId)
+                        .child("workPrograms");
+                DataSnapshot programsSnap = Tasks.await(programsRef.get(), SYNC_AWAIT_SECONDS, TimeUnit.SECONDS);
+                if (programsSnap == null || !programsSnap.exists()) return;
+                for (DataSnapshot programSnap : programsSnap.getChildren()) {
+                    String programId = programSnap.getKey();
+                    if (programId == null) continue;
+                    DataSnapshot harvestRoot = programSnap.child("harvestLogs");
+                    if (!harvestRoot.exists()) continue;
+                    for (DataSnapshot logSnap : harvestRoot.getChildren()) {
+                        String logId = logSnap.getKey();
+                        if (logId == null) continue;
+                        String syncId = HarvestLogEntity.syncEntityId(programId, logId);
+                        if (database.syncActionDao().countForEntity(syncId, "harvest_log") > 0) {
+                            continue;
+                        }
+                        upsertHarvestLogFromSnapshot(userId, programId, logId, logSnap);
+                    }
+                    refreshProgramYieldFromHarvests(userId, programId);
+                }
+                Log.d(TAG, "Synced harvest logs for user " + userId);
+            } catch (Exception e) {
+                Log.e(TAG, "Error syncing harvest logs", e);
+            }
+        });
+    }
+
+    public void saveHarvestLog(String userId, String programId, String harvestDate,
+                               double quantityKg, double pricePerKg, String notes,
+                               LocalWriteCallback callback) {
+        executorService.execute(() -> {
+            try {
+                if (userId == null || programId == null || harvestDate == null || quantityKg <= 0) {
+                    throw new IllegalArgumentException("Harvest fields are required");
+                }
+                long now = System.currentTimeMillis();
+                String logId = "h" + now;
+                double income = quantityKg * Math.max(0, pricePerKg);
+                HarvestLogEntity entity = new HarvestLogEntity(
+                        HarvestLogEntity.buildId(userId, programId, logId),
+                        userId,
+                        programId,
+                        logId,
+                        harvestDate,
+                        quantityKg,
+                        Math.max(0, pricePerKg),
+                        income,
+                        notes,
+                        now,
+                        now
+                );
+                database.harvestLogDao().upsert(entity);
+
+                JSONObject payload = new JSONObject();
+                payload.put("harvestDate", harvestDate);
+                payload.put("quantityKg", quantityKg);
+                payload.put("pricePerKg", Math.max(0, pricePerKg));
+                payload.put("income", income);
+                payload.put("notes", notes != null ? notes : "");
+                payload.put("timestamp", now);
+
+                String syncId = HarvestLogEntity.syncEntityId(programId, logId);
+                database.syncActionDao().deleteForEntity(syncId, "harvest_log");
+                database.syncActionDao().insert(new SyncActionEntity(
+                        userId, "harvest_log", syncId, "UPDATE", payload.toString()));
+
+                refreshProgramYieldFromHarvests(userId, programId);
+
+                Log.d(TAG, "Saved harvest log " + syncId + " locally and queued UPDATE");
+                if (isOnline(context)) processSyncQueue(context, userId);
+                if (callback != null) mainHandler.post(callback::onSuccess);
+            } catch (Exception e) {
+                Log.e(TAG, "Error saving harvest log locally", e);
+                if (callback != null) mainHandler.post(() -> callback.onFailure(e));
+            }
+        });
+    }
+
+    public List<HarvestLogEntity> getHarvestLogsFromLocal(String userId, String programId) {
+        try {
+            return database.harvestLogDao().getByProgram(userId, programId);
+        } catch (Exception e) {
+            Log.e(TAG, "Error reading harvest logs from local", e);
+            return new ArrayList<>();
+        }
+    }
+
+    public double sumLocalHarvestKg(String userId, String programId) {
+        try {
+            return database.harvestLogDao().sumQuantityKg(userId, programId);
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    public double sumLocalHarvestIncome(String userId, String programId) {
+        try {
+            return database.harvestLogDao().sumIncome(userId, programId);
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    private void refreshProgramYieldFromHarvests(String userId, String programId) {
+        WorkProgramEntity program = database.workProgramDao().getById(programId);
+        if (program == null) return;
+        double totalKg = database.harvestLogDao().sumQuantityKg(userId, programId);
+        program.totalYield = totalKg;
+        program.actualYield = program.areaSize > 0 ? totalKg / program.areaSize : totalKg;
+        List<HarvestLogEntity> logs = database.harvestLogDao().getByProgram(userId, programId);
+        if (!logs.isEmpty()) {
+            // Keep earliest pick as harvestDate until the program is formally stopped.
+            String earliest = null;
+            for (HarvestLogEntity log : logs) {
+                if (log.harvestDate == null) continue;
+                if (earliest == null || log.harvestDate.compareTo(earliest) < 0) {
+                    earliest = log.harvestDate;
+                }
+            }
+            if (earliest != null && (program.harvestDate == null || program.harvestDate.isEmpty())) {
+                program.harvestDate = earliest;
+            }
+        }
+        program.lastUpdated = System.currentTimeMillis();
+        database.workProgramDao().upsert(program);
+    }
+
+    private void applyHarvestTotalsToFirebase(DatabaseReference userRef, String userId, String programId)
+            throws Exception {
+        double totalKg = sumLocalHarvestKg(userId, programId);
+        WorkProgramEntity program = database.workProgramDao().getById(programId);
+        double perHa = program != null && program.areaSize > 0 ? totalKg / program.areaSize : totalKg;
+        DatabaseReference programRef = userRef.child("workPrograms").child(programId);
+        Tasks.await(programRef.child("totalYield").setValue(totalKg),
+                SYNC_AWAIT_SECONDS, TimeUnit.SECONDS);
+        Tasks.await(programRef.child("actualYield").setValue(perHa),
+                SYNC_AWAIT_SECONDS, TimeUnit.SECONDS);
+        Tasks.await(programRef.child("actualYieldPerHa").removeValue(),
+                SYNC_AWAIT_SECONDS, TimeUnit.SECONDS);
+        Tasks.await(programRef.child("estimatedYieldPerHa").removeValue(),
+                SYNC_AWAIT_SECONDS, TimeUnit.SECONDS);
+        if (program != null && program.harvestDate != null && !program.harvestDate.isEmpty()) {
+            Tasks.await(programRef.child("harvestDate").setValue(program.harvestDate),
+                    SYNC_AWAIT_SECONDS, TimeUnit.SECONDS);
+        }
+    }
+
+    private void upsertHarvestLogFromSnapshot(String userId, String programId, String logId,
+                                              DataSnapshot logSnap) {
+        try {
+            double quantityKg = snapshotDouble(logSnap, "quantityKg");
+            double pricePerKg = snapshotDouble(logSnap, "pricePerKg");
+            double income = snapshotDouble(logSnap, "income");
+            if (income <= 0 && quantityKg > 0) income = quantityKg * pricePerKg;
+            String harvestDate = snapshotString(logSnap, "harvestDate");
+            if (harvestDate == null || harvestDate.isEmpty()) harvestDate = logId;
+            long timestamp = snapshotLong(logSnap, "timestamp");
+            if (timestamp <= 0) timestamp = System.currentTimeMillis();
+            HarvestLogEntity entity = new HarvestLogEntity(
+                    HarvestLogEntity.buildId(userId, programId, logId),
+                    userId,
+                    programId,
+                    logId,
+                    harvestDate,
+                    quantityKg,
+                    pricePerKg,
+                    income,
+                    snapshotString(logSnap, "notes"),
+                    timestamp,
+                    System.currentTimeMillis()
+            );
+            database.harvestLogDao().upsert(entity);
+        } catch (Exception e) {
+            Log.e(TAG, "Error upserting harvest log from snapshot", e);
+        }
+    }
+
+    public void saveDetectionActions(List<DetectionActionEntity> actions) {
+        if (actions == null || actions.isEmpty()) return;
+        executorService.execute(() -> saveDetectionActionsNow(actions));
+    }
+
+    /**
+     * Persists scan follow-up tasks immediately so DailyTask can read them when the
+     * user returns from Detection Results without racing the background queue.
+     */
+    public int saveDetectionActionsSync(List<DetectionActionEntity> actions) {
+        if (actions == null || actions.isEmpty()) return 0;
+        return saveDetectionActionsNow(actions);
+    }
+
+    private int saveDetectionActionsNow(List<DetectionActionEntity> actions) {
+        int saved = 0;
+        try {
+            String userId = null;
+            for (DetectionActionEntity action : actions) {
+                if (action == null || action.id == null || action.id.isEmpty()) continue;
+                if (database.detectionActionDao().countOpenDuplicate(
+                        action.userId, action.programId, action.detectionId, action.title) > 0) {
+                    Log.d(TAG, "Skip duplicate detection action: " + action.title);
+                    continue;
+                }
+                action.lastUpdated = System.currentTimeMillis();
+                database.detectionActionDao().upsert(action);
+                database.syncActionDao().deleteForEntity(action.id, "detection_action");
+                database.syncActionDao().insert(new SyncActionEntity(
+                        action.userId, "detection_action", action.id, "UPDATE", null));
+                userId = action.userId;
+                saved++;
+            }
+            Log.d(TAG, "Saved " + saved + "/" + actions.size() + " detection actions locally");
+            if (userId != null && isOnline(context)) {
+                final String syncUserId = userId;
+                executorService.execute(() -> processSyncQueue(context, syncUserId));
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "Error saving detection actions", e);
+        }
+        return saved;
+    }
+
+    public List<DetectionActionEntity> getDetectionActionsForDate(String userId, String programId, String dueDate) {
+        try {
+            return database.detectionActionDao().getByProgramAndDate(userId, programId, dueDate);
+        } catch (Exception e) {
+            Log.e(TAG, "Error reading detection actions", e);
+            return new ArrayList<>();
+        }
+    }
+
+    public int countPendingDetectionActions(String userId, String programId, String dueDate) {
+        try {
+            return database.detectionActionDao().countPendingForDate(userId, programId, dueDate);
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    public int countPendingDetectionActionsForProgram(String userId, String programId) {
+        try {
+            return database.detectionActionDao().countPendingForProgram(userId, programId);
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    public int countDetectionActionsForProgram(String userId, String programId) {
+        try {
+            return database.detectionActionDao().countAllForProgram(userId, programId);
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    public int countCompletedDetectionActionsForProgram(String userId, String programId) {
+        try {
+            return database.detectionActionDao().countCompletedForProgram(userId, programId);
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    public void updateDetectionActionStatus(String userId, String actionId, String status) {
+        executorService.execute(() -> {
+            try {
+                DetectionActionEntity entity = database.detectionActionDao().getById(actionId);
+                if (entity == null) return;
+                entity.status = status;
+                entity.lastUpdated = System.currentTimeMillis();
+                database.detectionActionDao().upsert(entity);
+                queueDetectionAction(userId, actionId);
+
+                // Recheck appears 3–7 days after treatment/cultural actions are finished.
+                if (!"recheck".equals(entity.actionKind)) {
+                    maybeScheduleRecheckAfterTreatment(userId, entity);
+                }
+
+                if (isOnline(context)) processSyncQueue(context, userId);
+            } catch (Exception e) {
+                Log.e(TAG, "Error updating detection action status", e);
+            }
+        });
+    }
+
+    /**
+     * When every treatment/cultural action for a detection is done, set the linked
+     * recheck task dueDate to today + disease interval (3–7 days). If treatment is
+     * unchecked again, clear the recheck until treatments are finished once more.
+     */
+    private void maybeScheduleRecheckAfterTreatment(String userId, DetectionActionEntity changed) {
+        if (changed == null || changed.programId == null || changed.detectionId == null) return;
+        try {
+            DetectionActionEntity recheck = database.detectionActionDao()
+                    .getRecheckForDetection(userId, changed.programId, changed.detectionId);
+            if (recheck == null) return;
+
+            int openTreatments = database.detectionActionDao().countOpenTreatmentActions(
+                    userId, changed.programId, changed.detectionId);
+            int interval = DetectionActionGenerator.intervalForDiseaseLabel(changed.diseaseLabel);
+            if (openTreatments > 0) {
+                // Treatment unfinished / unchecked — hide recheck again.
+                if (!TextUtils.isEmpty(recheck.dueDate) || !"awaiting_treatment".equals(recheck.status)) {
+                    if (!"completed".equals(recheck.status) && !"skipped".equals(recheck.status)) {
+                        recheck.dueDate = "";
+                        recheck.status = "awaiting_treatment";
+                        recheck.details = DetectionActionGenerator.rebuildRecheckDetails(
+                                recheck.diseaseLabel, null, null, interval);
+                        // Keep original scan date hint if present in previous details is fine;
+                        // rebuild without scan date still readable.
+                        recheck.lastUpdated = System.currentTimeMillis();
+                        database.detectionActionDao().upsert(recheck);
+                        queueDetectionAction(userId, recheck.id);
+                        Log.d(TAG, "Recheck unscheduled; open treatments=" + openTreatments);
+                    }
+                }
+                return;
+            }
+
+            // Use app "today" (supports demo AppClock) as the treatment-completion day.
+            String completeDay = AppClock.today(context).toString();
+            String due = DetectionActionGenerator.datePlusDays(completeDay, interval);
+            if (due == null) return;
+
+            recheck.dueDate = due;
+            recheck.status = "pending";
+            recheck.details = DetectionActionGenerator.rebuildRecheckDetails(
+                    recheck.diseaseLabel,
+                    changed.dueDate,
+                    due,
+                    interval);
+            recheck.lastUpdated = System.currentTimeMillis();
+            database.detectionActionDao().upsert(recheck);
+            queueDetectionAction(userId, recheck.id);
+            Log.d(TAG, "Scheduled recheck for " + changed.detectionId + " on " + due
+                    + " (" + interval + " days after " + completeDay + ")");
+        } catch (Exception e) {
+            Log.e(TAG, "Error scheduling recheck after treatment", e);
+        }
+    }
+
+    private void queueDetectionAction(String userId, String actionId) {
+        database.syncActionDao().deleteForEntity(actionId, "detection_action");
+        database.syncActionDao().insert(new SyncActionEntity(
+                userId, "detection_action", actionId, "UPDATE", null));
+    }
+
+    public void syncDetectionActionsFromFirebase(String userId) {
+        executorService.execute(() -> {
+            try {
+                DatabaseReference ref = FirebaseDatabase.getInstance()
+                        .getReference("users")
+                        .child(userId)
+                        .child("detectionActions");
+                DataSnapshot root = Tasks.await(ref.get(), SYNC_AWAIT_SECONDS, TimeUnit.SECONDS);
+                if (root == null || !root.exists()) return;
+                for (DataSnapshot programSnap : root.getChildren()) {
+                    String programId = programSnap.getKey();
+                    if (programId == null) continue;
+                    for (DataSnapshot actionSnap : programSnap.getChildren()) {
+                        String actionId = actionSnap.getKey();
+                        if (actionId == null) continue;
+                        if (database.syncActionDao().countForEntity(actionId, "detection_action") > 0) {
+                            continue;
+                        }
+                        DetectionActionEntity entity = new DetectionActionEntity();
+                        entity.id = actionId;
+                        entity.userId = userId;
+                        entity.programId = programId;
+                        entity.detectionId = snapshotString(actionSnap, "detectionId");
+                        entity.diseaseLabel = snapshotString(actionSnap, "diseaseLabel");
+                        entity.title = snapshotString(actionSnap, "title");
+                        entity.details = snapshotString(actionSnap, "details");
+                        entity.dueDate = snapshotString(actionSnap, "dueDate");
+                        entity.status = snapshotString(actionSnap, "status");
+                        if (entity.status == null) entity.status = "pending";
+                        entity.actionKind = snapshotString(actionSnap, "actionKind");
+                        entity.sortOrder = snapshotInt(actionSnap, "sortOrder");
+                        entity.createdAt = snapshotLong(actionSnap, "createdAt");
+                        entity.lastUpdated = snapshotLong(actionSnap, "lastUpdated");
+                        if (entity.lastUpdated <= 0) entity.lastUpdated = System.currentTimeMillis();
+                        database.detectionActionDao().upsert(entity);
+                    }
+                }
+                Log.d(TAG, "Synced detection actions for user " + userId);
+            } catch (Exception e) {
+                Log.e(TAG, "Error syncing detection actions", e);
+            }
+        });
+    }
+
+    private DatabaseReference detectionActionRef(DatabaseReference userRef, String actionId) {
+        if (userRef == null || actionId == null) return null;
+        DetectionActionEntity entity = database.detectionActionDao().getById(actionId);
+        if (entity == null || entity.programId == null) return null;
+        return userRef.child("detectionActions").child(entity.programId).child(actionId);
+    }
+
+    private java.util.Map<String, Object> serializeDetectionAction(DetectionActionEntity entity) {
+        java.util.Map<String, Object> data = new java.util.HashMap<>();
+        data.put("id", entity.id);
+        data.put("programId", entity.programId);
+        data.put("detectionId", entity.detectionId);
+        data.put("diseaseLabel", entity.diseaseLabel);
+        data.put("title", entity.title);
+        data.put("details", entity.details);
+        data.put("dueDate", entity.dueDate);
+        data.put("status", entity.status);
+        data.put("actionKind", entity.actionKind);
+        data.put("sortOrder", entity.sortOrder);
+        data.put("createdAt", entity.createdAt);
+        data.put("lastUpdated", entity.lastUpdated);
+        return data;
+    }
 
     // Sync Calculations from Firebase
     public void syncCalculationsFromFirebase(String userId) {
@@ -708,12 +1328,12 @@ public class LocalDataManager {
                     obj.put("areaSize", program.areaSize);
                     obj.put("plantCount", program.plantCount);
                     obj.put("estimatedYieldKg", program.estimatedYieldKg);
-                    obj.put("estimatedYieldPerHa", program.estimatedYieldPerHa);
+                    obj.put("farmMetricsEstimatedYieldPerHa", program.estimatedYieldPerHa);
+                    obj.put("actualYield", program.actualYield);
                     obj.put("estimatedHarvestDate", program.estimatedHarvestDate);
                     obj.put("costPerKg", program.costPerKg);
                     obj.put("projectedIncome", program.projectedIncome);
                     obj.put("projectedExpenses", program.projectedExpenses);
-                    obj.put("actualYield", program.actualYield);
                     obj.put("totalYield", program.totalYield);
                     workProgramsArray.put(obj);
                 }
@@ -902,6 +1522,8 @@ public class LocalDataManager {
             try {
                 database.calculationDao().deleteAllByUser(userId);
                 database.detectionHistoryDao().deleteAllByUser(userId);
+                database.dailyExpenseDao().deleteAllByUser(userId);
+                database.detectionActionDao().deleteAllByUser(userId);
                 database.taskDao().deleteByProgram(userId, ""); // Note: This might need adjustment
                 database.settingsDao().delete(database.settingsDao().getByUser(userId));
                 Log.d(TAG, "Cleared all local data for user " + userId);
@@ -1177,7 +1799,20 @@ public class LocalDataManager {
                         case "farmMetrics/estimatedYieldKg":
                         case "estimatedYieldKg": entity.estimatedYieldKg = numberAsDouble(value); break;
                         case "farmMetrics/estimatedYieldPerHa":
-                        case "estimatedYieldPerHa": entity.estimatedYieldPerHa = numberAsDouble(value); break;
+                            entity.estimatedYieldPerHa = numberAsDouble(value);
+                            break;
+                        // actualYield = realized harvest kg/ha.
+                        case "actualYield":
+                            entity.actualYield = numberAsDouble(value);
+                            break;
+                        // Rename leftovers: adopt positive values only; ignore null Firebase cleanup keys.
+                        case "actualYieldPerHa":
+                        case "estimatedYieldPerHa":
+                            if (value != null) {
+                                double leftover = numberAsDouble(value);
+                                if (leftover > 0) entity.actualYield = leftover;
+                            }
+                            break;
                         case "farmMetrics/estimatedHarvestDate":
                         case "estimatedHarvestDate": entity.estimatedHarvestDate = stringValue(value); break;
                         case "farmMetrics/costPerKg":
@@ -1204,7 +1839,6 @@ public class LocalDataManager {
                         case "season": entity.season = stringValue(value); break;
                         case "seasonMonth": entity.seasonMonth = numberAsInt(value); break;
                         case "isOffSeason": entity.isOffSeason = booleanValue(value); break;
-                        case "actualYield": entity.actualYield = numberAsDouble(value); break;
                         case "totalYield": entity.totalYield = numberAsDouble(value); break;
                         case "harvestDate": entity.harvestDate = stringValue(value); break;
                             default: break;
@@ -1246,10 +1880,31 @@ public class LocalDataManager {
                 database.workProgramDao().deleteById(programId);
                 database.taskDao().deleteByProgram(userId, programId);
                 database.plantMonitoringDao().deleteByProgram(userId, programId);
+                database.dailyExpenseDao().deleteByProgram(userId, programId);
+                database.harvestLogDao().deleteByProgram(userId, programId);
+                java.util.HashSet<String> detectionActionIds = new java.util.HashSet<>();
+                for (DetectionActionEntity action
+                        : database.detectionActionDao().getByProgram(userId, programId)) {
+                    if (action != null && action.id != null) detectionActionIds.add(action.id);
+                }
+                database.detectionActionDao().deleteByProgram(userId, programId);
                 // Drop leftover queue rows so a legacy CREATE cannot recreate the node.
                 // The caller fires removeValue itself. Older queued DELETEs still drain
                 // when this method was not the one that queued them.
                 database.syncActionDao().deleteForEntity(programId, "work_program");
+                List<SyncActionEntity> pending = database.syncActionDao().getAllPending(userId);
+                for (SyncActionEntity pendingAction : pending) {
+                    if (("daily_expense".equals(pendingAction.entityType)
+                            || "harvest_log".equals(pendingAction.entityType))
+                            && pendingAction.entityId != null
+                            && pendingAction.entityId.startsWith(programId + "|")) {
+                        database.syncActionDao().delete(pendingAction);
+                    } else if ("detection_action".equals(pendingAction.entityType)
+                            && pendingAction.entityId != null
+                            && detectionActionIds.contains(pendingAction.entityId)) {
+                        database.syncActionDao().delete(pendingAction);
+                    }
+                }
                 Log.d(TAG, "Deleted work program " + programId + " from Room; no DELETE queued");
             } catch (Exception e) {
                 Log.e(TAG, "Error deleting work program locally", e);
@@ -1324,6 +1979,120 @@ public class LocalDataManager {
                 .child(entityId.substring(0, sep))
                 .child("taskMeta")
                 .child(entityId.substring(sep + 1));
+    }
+
+    private DatabaseReference dailyExpenseRef(DatabaseReference userRef, String entityId) {
+        if (userRef == null || entityId == null) return null;
+        int sep = entityId.indexOf('|');
+        if (sep <= 0 || sep >= entityId.length() - 1) return null;
+        return userRef.child("workPrograms")
+                .child(entityId.substring(0, sep))
+                .child("dailyExpenses")
+                .child(entityId.substring(sep + 1));
+    }
+
+    private DatabaseReference harvestLogRef(DatabaseReference userRef, String entityId) {
+        if (userRef == null || entityId == null) return null;
+        int sep = entityId.indexOf('|');
+        if (sep <= 0 || sep >= entityId.length() - 1) return null;
+        return userRef.child("workPrograms")
+                .child(entityId.substring(0, sep))
+                .child("harvestLogs")
+                .child(entityId.substring(sep + 1));
+    }
+
+    private Object harvestLogPayload(SyncActionEntity action) throws JSONException {
+        if (action.dataJson != null && !action.dataJson.isEmpty()) {
+            return jsonToFirebase(new JSONObject(action.dataJson));
+        }
+        int sep = action.entityId == null ? -1 : action.entityId.indexOf('|');
+        if (sep <= 0 || sep >= action.entityId.length() - 1) return null;
+        String programId = action.entityId.substring(0, sep);
+        String logId = action.entityId.substring(sep + 1);
+        HarvestLogEntity entity = database.harvestLogDao()
+                .getByKey(action.userId, programId, logId);
+        if (entity == null) return null;
+        JSONObject payload = new JSONObject();
+        payload.put("harvestDate", entity.harvestDate);
+        payload.put("quantityKg", entity.quantityKg);
+        payload.put("pricePerKg", entity.pricePerKg);
+        payload.put("income", entity.income);
+        payload.put("notes", entity.notes != null ? entity.notes : "");
+        payload.put("timestamp", entity.timestamp);
+        return jsonToFirebase(payload);
+    }
+
+    private Object dailyExpensePayload(SyncActionEntity action) throws JSONException {
+        if (action.dataJson != null && !action.dataJson.isEmpty()) {
+            return jsonToFirebase(new JSONObject(action.dataJson));
+        }
+        int sep = action.entityId == null ? -1 : action.entityId.indexOf('|');
+        if (sep <= 0 || sep >= action.entityId.length() - 1) return null;
+        String programId = action.entityId.substring(0, sep);
+        String dateKey = action.entityId.substring(sep + 1);
+        DailyExpenseEntity entity = database.dailyExpenseDao()
+                .getByKey(action.userId, programId, dateKey);
+        if (entity == null || entity.expensesJson == null || entity.expensesJson.isEmpty()) {
+            return null;
+        }
+        return jsonToFirebase(new JSONObject(entity.expensesJson));
+    }
+
+    private void upsertDailyExpenseFromSnapshot(String userId, String programId, String dateKey,
+                                                DataSnapshot dateSnap) {
+        try {
+            String json = snapshotToExpensesJson(dateSnap);
+            if (json == null) return;
+            long timestamp = snapshotLong(dateSnap, "timestamp");
+            if (timestamp <= 0) timestamp = System.currentTimeMillis();
+            DailyExpenseEntity entity = new DailyExpenseEntity(
+                    DailyExpenseEntity.buildId(userId, programId, dateKey),
+                    userId,
+                    programId,
+                    dateKey,
+                    json,
+                    timestamp,
+                    System.currentTimeMillis()
+            );
+            database.dailyExpenseDao().upsert(entity);
+        } catch (Exception e) {
+            Log.e(TAG, "Error caching daily expense " + programId + "/" + dateKey, e);
+        }
+    }
+
+    /** Build expensesJson with real arrays so Room sums match Firebase date-node totals. */
+    private static String snapshotToExpensesJson(DataSnapshot dateSnap) throws JSONException {
+        if (dateSnap == null || !dateSnap.exists()) return null;
+        JSONObject root = new JSONObject();
+        copySnapshotScalar(root, dateSnap, "date");
+        copySnapshotScalar(root, dateSnap, "timestamp");
+        copySnapshotScalar(root, dateSnap, "source");
+        copySnapshotScalar(root, dateSnap, "entryType");
+        copySnapshotScalar(root, dateSnap, "phase");
+        copySnapshotScalar(root, dateSnap, "category");
+        root.put("labor", snapshotChildrenToArray(dateSnap.child("labor")));
+        root.put("material", snapshotChildrenToArray(dateSnap.child("material")));
+        root.put("equipment", snapshotChildrenToArray(dateSnap.child("equipment")));
+        root.put("miscellaneous", snapshotChildrenToArray(dateSnap.child("miscellaneous")));
+        return root.toString();
+    }
+
+    private static void copySnapshotScalar(JSONObject root, DataSnapshot snap, String key)
+            throws JSONException {
+        if (!snap.hasChild(key)) return;
+        Object value = snap.child(key).getValue();
+        if (value != null) root.put(key, value);
+    }
+
+    private static JSONArray snapshotChildrenToArray(DataSnapshot category) throws JSONException {
+        JSONArray array = new JSONArray();
+        if (category == null || !category.exists()) return array;
+        for (DataSnapshot child : category.getChildren()) {
+            Object value = child.getValue();
+            if (value == null) continue;
+            array.put(toJsonValue(value));
+        }
+        return array;
     }
 
     private java.util.Map<String, Object> taskMetaChildren(String reason, String note, boolean late,
@@ -1687,7 +2456,14 @@ public class LocalDataManager {
             String season = snapshotString(snapshot, "season");
             int seasonMonth = snapshotInt(snapshot, "seasonMonth");
             boolean isOffSeason = snapshotBoolean(snapshot, "isOffSeason");
+            // Canonical key is actualYield; fall back to mistaken rename leftovers if needed.
             double actualYield = snapshotDouble(snapshot, "actualYield");
+            if (actualYield <= 0) {
+                actualYield = snapshotDouble(snapshot, "actualYieldPerHa");
+            }
+            if (actualYield <= 0) {
+                actualYield = snapshotDouble(snapshot, "estimatedYieldPerHa");
+            }
             double totalYield = snapshotDouble(snapshot, "totalYield");
             String harvestDate = snapshotString(snapshot, "harvestDate");
             long lastUpdated = snapshotLong(snapshot, "lastUpdated");
@@ -1768,5 +2544,31 @@ public class LocalDataManager {
             Log.e(TAG, "Error parsing work program", e);
             return null;
         }
+    }
+
+    /**
+     * Undo mistaken top-level rename leftovers back to actualYield.
+     * Does not touch farmMetrics/estimatedYieldPerHa (calculator estimate).
+     */
+    private void restoreActualYieldFirebaseKey(DatabaseReference programRef, DataSnapshot snapshot) {
+        if (programRef == null || snapshot == null) return;
+        boolean hasRenameLeftover = snapshot.hasChild("estimatedYieldPerHa")
+                || snapshot.hasChild("actualYieldPerHa");
+        if (!hasRenameLeftover) return;
+        double actual = snapshotDouble(snapshot, "actualYield");
+        double fromEstimated = snapshotDouble(snapshot, "estimatedYieldPerHa");
+        double fromPerHa = snapshotDouble(snapshot, "actualYieldPerHa");
+        java.util.Map<String, Object> updates = new java.util.HashMap<>();
+        if (actual <= 0) {
+            if (fromEstimated > 0) {
+                updates.put("actualYield", fromEstimated);
+            } else if (fromPerHa > 0) {
+                updates.put("actualYield", fromPerHa);
+            }
+        }
+        updates.put("estimatedYieldPerHa", null);
+        updates.put("actualYieldPerHa", null);
+        programRef.updateChildren(updates)
+                .addOnFailureListener(e -> Log.w(TAG, "restore actualYield Firebase key failed", e));
     }
 }

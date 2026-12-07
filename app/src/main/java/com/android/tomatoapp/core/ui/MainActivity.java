@@ -77,7 +77,6 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Map;
-import java.time.temporal.ChronoUnit;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.io.BufferedReader;
@@ -255,6 +254,8 @@ public class MainActivity extends BaseBottomNavActivity {
             LocalDataManager manager = LocalDataManager.getInstance(this);
             manager.syncWorkProgramsFromFirebase(user.getUid());
             manager.syncCalculationsFromFirebase(user.getUid());
+            manager.syncDailyExpensesFromFirebase(user.getUid());
+            manager.syncDetectionActionsFromFirebase(user.getUid());
             manager.syncDetectionHistoryFromFirebase(this, user.getUid());
             manager.syncSettingsToLocal(this, user.getUid());
             WeatherDataCollector.updateWeatherForAllActivePrograms(this);
@@ -1417,6 +1418,11 @@ public class MainActivity extends BaseBottomNavActivity {
                         if (completionRate instanceof Number) {
                             wp.completionRate = ((Number) completionRate).doubleValue();
                         }
+                        // Ensure stopDate is present for dynamic Day X of Y (ended programs).
+                        if ((wp.stopDate == null || wp.stopDate.isEmpty())
+                                && ds.child("stopDate").getValue() != null) {
+                            wp.stopDate = String.valueOf(ds.child("stopDate").getValue());
+                        }
                         for (int i = 1; i <= 5; i++) {
                             Object phaseCompletion = ds.child("phase" + i + "Completion").getValue();
                             if (!(phaseCompletion instanceof Number)) continue;
@@ -1466,19 +1472,17 @@ public class MainActivity extends BaseBottomNavActivity {
 
             final com.android.tomatoapp.workprogram.data.WorkProgramEntity finalWP = activeWP;
             try {
-                java.time.LocalDate start = java.time.LocalDate.parse(finalWP.startingDate);
-                if (start != null) {
+                if (finalWP.startingDate != null && !finalWP.startingDate.isEmpty()) {
                     java.time.LocalDate today = AppClock.today(this);
-                    int days = (int) ChronoUnit.DAYS.between(start, today) + 1;
-                    int totalDays = WorkProgramDataHelper.getMaturityDays(finalWP.cultivarName);
-                    if (totalDays <= 0) totalDays = 105;
-
-                    days = Math.max(1, Math.min(days, totalDays));
-                    final int displayDays = days;
-                    final int displayTotalDays = totalDays;
-
+                    // Display-only: actual start→stop when ended; cultivar maturity while ongoing.
+                    int[] dayProgress = WorkProgramDataHelper.getDisplayDayProgress(finalWP, today);
                     if (activeDayCount != null) {
-                        activeDayCount.setText(String.format(Locale.getDefault(), "Day %d of %d", displayDays, displayTotalDays));
+                        if (dayProgress[0] > 0 && dayProgress[1] > 0) {
+                            activeDayCount.setText(String.format(Locale.getDefault(),
+                                    "Day %d of %d", dayProgress[0], dayProgress[1]));
+                        } else {
+                            activeDayCount.setText("Day -- of --");
+                        }
                     }
                     if (stageProgress != null) {
                         stageProgress.setProgress((int) Math.round(activeWP.completionRate));

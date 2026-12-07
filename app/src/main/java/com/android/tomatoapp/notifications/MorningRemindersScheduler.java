@@ -3,7 +3,7 @@ package com.android.tomatoapp.notifications;
 import android.content.Context;
 import android.os.Bundle;
 
-import com.android.tomatoapp.core.ui.MainActivity;
+import com.android.tomatoapp.task.ui.DailyTask;
 
 import java.util.Calendar;
 
@@ -53,7 +53,7 @@ public final class MorningRemindersScheduler {
                     NotificationChannels.CHANNEL_GENERAL,
                     "Daily farming reminder",
                     MORNING_MESSAGES[i],
-                    MainActivity.class,
+                    DailyTask.class,
                     new Bundle(),
                     calendar.getTimeInMillis(),
                     INTERVAL_DAY,

@@ -54,7 +54,13 @@ public class WorkProgramEntity {
     public boolean isOffSeason;
 
     // Research fields: Yield tracking
-    public double actualYield; // kg/hectare
+    /** Realized harvest intensity (kg/ha) from harvest logs. Firebase key: actualYield. */
+    public double actualYield;
+    /**
+     * Leftover Room column from a reverted rename. Prefer {@link #actualYield}.
+     * Kept so schema validation still matches upgraded databases.
+     */
+    public double actualYieldPerHa;
     public double totalYield; // total kg harvested
     public String harvestDate; // Date when harvest was completed
     public long lastUpdated; // Timestamp for conflict resolution

@@ -3,12 +3,13 @@ package com.android.tomatoapp.notifications;
 import android.content.Context;
 import android.os.Bundle;
 
-import com.android.tomatoapp.core.ui.MainActivity;
+import com.android.tomatoapp.task.ui.DailyTask;
 
 import java.util.Calendar;
 
 /**
  * Task reminders at 6:00, 6:30, 7:00, 7:30, 8:00 AM. Request codes 9200-9204.
+ * At fire time {@link NotificationReceiver} resolves the active program and opens Daily Tasks.
  */
 public final class TaskNotificationScheduler {
 
@@ -18,11 +19,11 @@ public final class TaskNotificationScheduler {
     private static final long INTERVAL_DAY = 24 * 60 * 60 * 1000L;
 
     private static final String[] TASK_MESSAGES = new String[]{
-            "📋 Don't forget to log your tasks for today!",
-            "⏰ Check your work program tasks.",
-            "✅ Time to update task progress.",
-            "🌾 Review and complete scheduled tasks.",
-            "📝 Log today's farming activities."
+            "Don't forget to log your tasks for today!",
+            "Check your work program tasks.",
+            "Time to update task progress.",
+            "Review and complete scheduled tasks.",
+            "Log today's farming activities."
     };
 
     private TaskNotificationScheduler() {
@@ -51,7 +52,7 @@ public final class TaskNotificationScheduler {
                     NotificationChannels.CHANNEL_TASKS,
                     "Task Reminder",
                     TASK_MESSAGES[i],
-                    MainActivity.class,
+                    DailyTask.class,
                     new Bundle(),
                     calendar.getTimeInMillis(),
                     INTERVAL_DAY,

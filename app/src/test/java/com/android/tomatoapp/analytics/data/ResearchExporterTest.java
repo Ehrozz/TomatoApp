@@ -20,6 +20,8 @@ public class ResearchExporterTest {
         assertEquals("30000.00", cell(header, row, "Projected Income (PHP)"));
         assertEquals("9312.00", cell(header, row, "Projected Expenses (PHP)"));
         assertEquals("20688.00", cell(header, row, "Projected Net Income (PHP)"));
+        assertEquals("", cell(header, row, "Net Income (PHP)"));
+        assertEquals("", cell(header, row, "Last Harvest Date"));
         assertEquals("Yes", cell(header, row, "Saved to Analytics"));
         assertEquals("Planned", cell(header, row, "Expenses Basis"));
         assertEquals("9312.00", cell(header, row, "Expenses Used (PHP)"));
@@ -29,6 +31,31 @@ public class ResearchExporterTest {
         assertEquals("222.16", cell(header, row, "ROI (%)"));
         assertEquals("186.24", cell(header, row, "Break-even Yield (kg)"));
         assertEquals("Off-season", cell(header, row, "Season"));
+    }
+
+    @Test
+    public void actualNetIncomeUsesHarvestMinusLoggedExpenses() {
+        WorkProgramEntity program = sample();
+        program.totalYield = 100;
+        program.adjustedIncome = 4000;
+        String header = ResearchExporter.csvHeader();
+        String row = ResearchExporter.csvRow(program, 2, 5000, 1200);
+
+        assertEquals(columns(header), columns(row));
+        assertEquals("5000.00", cell(header, row, "Harvest Income (PHP)"));
+        assertEquals("3800.00", cell(header, row, "Net Income (PHP)"));
+    }
+
+    @Test
+    public void latestHarvestDateUsesMostRecentPick() {
+        com.android.tomatoapp.financial.data.HarvestLogEntity older =
+                new com.android.tomatoapp.financial.data.HarvestLogEntity(
+                        "1", "u", "p", "a", "2026-11-01", 10, 40, 400, "", 100, 100);
+        com.android.tomatoapp.financial.data.HarvestLogEntity newer =
+                new com.android.tomatoapp.financial.data.HarvestLogEntity(
+                        "2", "u", "p", "b", "2026-12-05", 8, 50, 400, "", 200, 200);
+        assertEquals("2026-12-05",
+                ResearchExporter.latestHarvestDate(java.util.Arrays.asList(older, newer)));
     }
 
     @Test

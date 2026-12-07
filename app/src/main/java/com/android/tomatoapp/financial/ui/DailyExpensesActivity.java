@@ -39,10 +39,13 @@ import java.util.Map;
 import com.android.tomatoapp.R;
 import com.android.tomatoapp.core.network.LocalDataManager;
 import com.android.tomatoapp.core.ui.BaseBottomNavActivity;
+import com.android.tomatoapp.financial.data.DailyExpenseEntity;
 import com.android.tomatoapp.financial.data.DailyExpenseMath;
 import com.android.tomatoapp.settings.data.SettingsPreferences;
 import com.android.tomatoapp.workprogram.ui.Workprogram;
 import androidx.core.content.ContextCompat;
+
+import org.json.JSONObject;
 
 // Data Model Classes
 class LaborItem {
@@ -149,11 +152,12 @@ public class DailyExpensesActivity extends BaseBottomNavActivity {
     // State
     private boolean isEditMode = false;
 
-    // Firebase
+    // Firebase / local
     private String programId;
     private String cultivar;
     private String date;
     private String startDate;
+    private String logKey;
     private DatabaseReference expensesRef;
     private FirebaseUser currentUser;
 
@@ -244,7 +248,7 @@ public class DailyExpensesActivity extends BaseBottomNavActivity {
         }
 
         // Catch-up logs for different phases share one calendar date, so each phase gets its own node.
-        String logKey = catchUpPhase > 0 ? date + "_catchup_p" + catchUpPhase : date;
+        logKey = catchUpPhase > 0 ? date + "_catchup_p" + catchUpPhase : date;
         expensesRef = FirebaseDatabase.getInstance()
                 .getReference("users")
                 .child(currentUser.getUid())
@@ -1429,7 +1433,7 @@ public class DailyExpensesActivity extends BaseBottomNavActivity {
     // Save and Load Methods
     private void saveExpenses() {
         btnSave.setEnabled(false);
-        if (expensesRef == null) {
+        if (currentUser == null || programId == null || logKey == null) {
             btnSave.setEnabled(true);
             Toast.makeText(this, "Error: Program ID not found", Toast.LENGTH_SHORT).show();
             return;
@@ -1510,55 +1514,48 @@ public class DailyExpensesActivity extends BaseBottomNavActivity {
         }
         expenses.put("miscellaneous", miscList);
 
-            expensesRef.setValue(expenses)
-                    .addOnSuccessListener(unused -> Log.d("DailyExpenses", "Expense ack " + date))
-                    .addOnFailureListener(error -> Log.e("DailyExpenses", "Expense write failed " + date, error));
-            // Do not wait for the server. Persistence keeps the write until it is acknowledged.
-            if (LocalDataManager.isOnline(this)) {
-                Toast.makeText(this, "Daily expenses saved successfully!", Toast.LENGTH_SHORT).show();
-            } else {
-                Toast.makeText(this, "Saved. Will sync when online", Toast.LENGTH_SHORT).show();
-            }
-            for (int i = 0; i < equipmentItems.size() && i < equipmentItemViews.size(); i++) {
-                EquipmentItem item = equipmentItems.get(i);
-                if (!item.isOwned && item.cost > 0) {
-                    item.isCostLocked = true;
-                    View itemView = equipmentItemViews.get(i);
-                    EditText etCost = itemView.findViewWithTag("cost_" + i);
-                    if (etCost != null) {
-                        etCost.setEnabled(false);
-                        etCost.setFocusable(false);
-                        etCost.setClickable(false);
-                        etCost.setAlpha(0.6f);
+        LocalDataManager.getInstance(this).saveDailyExpense(
+                currentUser.getUid(),
+                programId,
+                logKey,
+                expenses,
+                new LocalDataManager.LocalWriteCallback() {
+                    @Override
+                    public void onSuccess() {
+                        if (LocalDataManager.isOnline(DailyExpensesActivity.this)) {
+                            Toast.makeText(DailyExpensesActivity.this,
+                                    "Daily expenses saved successfully!", Toast.LENGTH_SHORT).show();
+                        } else {
+                            Toast.makeText(DailyExpensesActivity.this,
+                                    "Saved. Will sync when online", Toast.LENGTH_SHORT).show();
+                        }
+                        for (int i = 0; i < equipmentItems.size() && i < equipmentItemViews.size(); i++) {
+                            EquipmentItem item = equipmentItems.get(i);
+                            if (!item.isOwned && item.cost > 0) {
+                                item.isCostLocked = true;
+                                View itemView = equipmentItemViews.get(i);
+                                EditText etCost = itemView.findViewWithTag("cost_" + i);
+                                if (etCost != null) {
+                                    etCost.setEnabled(false);
+                                    etCost.setFocusable(false);
+                                    etCost.setClickable(false);
+                                    etCost.setAlpha(0.6f);
+                                }
+                            }
+                        }
+                        setEditMode(false);
+                        btnSave.setEnabled(true);
+                        checkAndPromptNextCatchUpPhase();
                     }
-                }
-            }
-            setEditMode(false);
-            updateWorkProgramExpenseRollup();
-            checkAndPromptNextCatchUpPhase();
-    }
 
-    /** Overwrite a single program-level total so analytics/finance never append duplicate rows. */
-    private void updateWorkProgramExpenseRollup() {
-        if (currentUser == null || programId == null) return;
-        DatabaseReference dailyRoot = FirebaseDatabase.getInstance()
-                .getReference("users")
-                .child(currentUser.getUid())
-                .child("workPrograms")
-                .child(programId)
-                .child("dailyExpenses");
-        dailyRoot.addListenerForSingleValueEvent(new com.google.firebase.database.ValueEventListener() {
-            @Override
-            public void onDataChange(@NonNull com.google.firebase.database.DataSnapshot snapshot) {
-                double total = DailyExpenseMath.sumAllDates(snapshot);
-                dailyRoot.getParent().child("loggedExpensesTotal").setValue(total);
-                LocalDataManager.getInstance(DailyExpensesActivity.this)
-                        .saveLoggedExpensesTotal(programId, total);
-            }
-
-            @Override
-            public void onCancelled(@NonNull com.google.firebase.database.DatabaseError error) { }
-        });
+                    @Override
+                    public void onFailure(Exception error) {
+                        btnSave.setEnabled(true);
+                        Toast.makeText(DailyExpensesActivity.this,
+                                "Could not save daily expenses", Toast.LENGTH_SHORT).show();
+                        Log.e("DailyExpenses", "Local save failed " + logKey, error);
+                    }
+                });
     }
 
     private void checkAndPromptNextCatchUpPhase() {
@@ -1605,103 +1602,213 @@ public class DailyExpensesActivity extends BaseBottomNavActivity {
     }
 
     private void loadExistingExpenses() {
-        if (expensesRef == null) return;
+        if (currentUser == null || programId == null || logKey == null) return;
 
-        expensesRef.addListenerForSingleValueEvent(new com.google.firebase.database.ValueEventListener() {
-            @Override
-            public void onDataChange(@NonNull com.google.firebase.database.DataSnapshot snapshot) {
-                if (snapshot.exists()) {
-                    // Load labor items
-                    if (snapshot.hasChild("labor")) {
-                        for (com.google.firebase.database.DataSnapshot laborSnapshot : snapshot.child("labor").getChildren()) {
-                            LaborItem item = new LaborItem();
-                            item.numWorkers = DailyExpenseMath.asInt(laborSnapshot.child("numWorkers").getValue());
-                            item.dailyWage = DailyExpenseMath.asDouble(laborSnapshot.child("dailyWage").getValue());
-                            item.totalCost = DailyExpenseMath.asDouble(laborSnapshot.child("totalCost").getValue());
-                            item.notes = DailyExpenseMath.asString(laborSnapshot.child("notes").getValue());
-                            laborItems.add(item);
-                            View itemView = createLaborItemView(item, laborItems.size() - 1);
-                            laborItemViews.add(itemView);
-                            laborItemsContainer.addView(itemView);
-                        }
-                    }
-
-                    // Load material items
-                    if (snapshot.hasChild("material")) {
-                        for (com.google.firebase.database.DataSnapshot materialSnapshot : snapshot.child("material").getChildren()) {
-                            MaterialItem item = new MaterialItem();
-                            item.materialName = DailyExpenseMath.asString(materialSnapshot.child("materialName").getValue());
-                            item.quantity = DailyExpenseMath.asDouble(materialSnapshot.child("quantity").getValue());
-                            item.quantityUnit = DailyExpenseMath.asString(materialSnapshot.child("quantityUnit").getValue());
-                            item.unitCost = DailyExpenseMath.asDouble(materialSnapshot.child("unitCost").getValue());
-                            String savedPriceUnit = DailyExpenseMath.asString(materialSnapshot.child("priceUnit").getValue());
-                            // Old logs have no priceUnit. They were computed as quantity x unitCost, which equals "price per the same unit".
-                            item.priceUnit = savedPriceUnit.isEmpty() ? item.quantityUnit : savedPriceUnit;
-                            item.totalCost = DailyExpenseMath.asDouble(materialSnapshot.child("totalCost").getValue());
-                            materialItems.add(item);
-                            View itemView = createMaterialItemView(item, materialItems.size() - 1);
-                            materialItemViews.add(itemView);
-                            materialItemsContainer.addView(itemView);
-                        }
-                    }
-
-                    // Load equipment items
-                    if (snapshot.hasChild("equipment")) {
-                        for (com.google.firebase.database.DataSnapshot equipmentSnapshot : snapshot.child("equipment").getChildren()) {
-                            EquipmentItem item = new EquipmentItem();
-                            item.equipmentName = DailyExpenseMath.asString(equipmentSnapshot.child("equipmentName").getValue());
-                            if (equipmentSnapshot.hasChild("usageValue")) {
-                                item.usageValue = DailyExpenseMath.asDouble(equipmentSnapshot.child("usageValue").getValue());
-                                String unit = DailyExpenseMath.asString(equipmentSnapshot.child("usageUnit").getValue());
-                                item.usageUnit = unit.isEmpty() ? "hours" : unit;
-                            } else if (equipmentSnapshot.hasChild("usage")) {
-                                item.usageValue = DailyExpenseMath.asDouble(equipmentSnapshot.child("usage").getValue());
-                                item.usageUnit = "hours";
-                            }
-                            item.isOwned = DailyExpenseMath.asBoolean(equipmentSnapshot.child("isOwned").getValue(), false);
-                            item.cost = DailyExpenseMath.asDouble(equipmentSnapshot.child("cost").getValue());
-                            if (item.cost > 0 && !item.isOwned) {
-                                item.isCostLocked = true;
-                            }
-                            if (equipmentSnapshot.hasChild("totalCost")) {
-                                item.totalCost = DailyExpenseMath.asDouble(equipmentSnapshot.child("totalCost").getValue());
-                            } else if (!item.isOwned && item.cost > 0 && item.usageValue > 0) {
-                                item.totalCost = convertToHours(item.usageValue, item.usageUnit) * item.cost;
-                            }
-                            equipmentItems.add(item);
-                            View itemView = createEquipmentItemView(item, equipmentItems.size() - 1);
-                            equipmentItemViews.add(itemView);
-                            equipmentItemsContainer.addView(itemView);
-                        }
-                    }
-
-                    // Load miscellaneous items
-                    if (snapshot.hasChild("miscellaneous")) {
-                        for (com.google.firebase.database.DataSnapshot miscSnapshot : snapshot.child("miscellaneous").getChildren()) {
-                            MiscellaneousItem item = new MiscellaneousItem();
-                            item.expenseName = DailyExpenseMath.asString(miscSnapshot.child("expenseName").getValue());
-                            item.cost = DailyExpenseMath.asDouble(miscSnapshot.child("cost").getValue());
-                            miscItems.add(item);
-                            View itemView = createMiscItemView(item, miscItems.size() - 1);
-                            miscItemViews.add(itemView);
-                            miscItemsContainer.addView(itemView);
-                        }
-                    }
-
-                    calculateGrandTotal();
-                    // If data exists, disable edit mode (view mode)
-                    setEditMode(false);
-                } else {
-                    // No data exists - keep in edit mode (editable for first save)
-                    setEditMode(true);
+        new Thread(() -> {
+            DailyExpenseEntity local = LocalDataManager.getInstance(this)
+                    .getDailyExpenseFromLocal(currentUser.getUid(), programId, logKey);
+            if (local != null && local.expensesJson != null && !local.expensesJson.isEmpty()) {
+                runOnUiThread(() -> applyExpensesJson(local.expensesJson));
+            }
+            if (!LocalDataManager.isOnline(this) || expensesRef == null) {
+                if (local == null) {
+                    runOnUiThread(() -> setEditMode(true));
                 }
+                return;
             }
+            LocalDataManager manager = LocalDataManager.getInstance(this);
+            boolean pendingLocal = manager.hasPendingDailyExpenseSync(programId, logKey);
+            expensesRef.addListenerForSingleValueEvent(new com.google.firebase.database.ValueEventListener() {
+                @Override
+                public void onDataChange(@NonNull com.google.firebase.database.DataSnapshot snapshot) {
+                    if (!snapshot.exists()) {
+                        if (local == null) setEditMode(true);
+                        return;
+                    }
+                    manager.syncDailyExpensesFromFirebase(currentUser.getUid());
+                    // Keep the offline draft on screen until the queue uploads it.
+                    if (!pendingLocal) {
+                        applyExpenseSnapshot(snapshot);
+                    }
+                }
 
-            @Override
-            public void onCancelled(@NonNull com.google.firebase.database.DatabaseError error) {
-                // Handle error
+                @Override
+                public void onCancelled(@NonNull com.google.firebase.database.DatabaseError error) {
+                    if (local == null) setEditMode(true);
+                }
+            });
+        }).start();
+    }
+
+    private void applyExpensesJson(String expensesJson) {
+        try {
+            JSONObject root = new JSONObject(expensesJson);
+            clearExpenseViews();
+
+            DailyExpenseMath.forEachItem(root.opt("labor"), laborObj -> {
+                LaborItem item = new LaborItem();
+                item.numWorkers = DailyExpenseMath.asInt(laborObj.opt("numWorkers"));
+                item.dailyWage = DailyExpenseMath.asDouble(laborObj.opt("dailyWage"));
+                item.totalCost = DailyExpenseMath.asDouble(laborObj.opt("totalCost"));
+                item.notes = DailyExpenseMath.asString(laborObj.opt("notes"));
+                laborItems.add(item);
+                View itemView = createLaborItemView(item, laborItems.size() - 1);
+                laborItemViews.add(itemView);
+                laborItemsContainer.addView(itemView);
+            });
+
+            DailyExpenseMath.forEachItem(root.opt("material"), materialObj -> {
+                MaterialItem item = new MaterialItem();
+                item.materialName = DailyExpenseMath.asString(materialObj.opt("materialName"));
+                item.quantity = DailyExpenseMath.asDouble(materialObj.opt("quantity"));
+                item.quantityUnit = DailyExpenseMath.asString(materialObj.opt("quantityUnit"));
+                item.unitCost = DailyExpenseMath.asDouble(materialObj.opt("unitCost"));
+                String savedPriceUnit = DailyExpenseMath.asString(materialObj.opt("priceUnit"));
+                item.priceUnit = savedPriceUnit.isEmpty() ? item.quantityUnit : savedPriceUnit;
+                item.totalCost = DailyExpenseMath.asDouble(materialObj.opt("totalCost"));
+                materialItems.add(item);
+                View itemView = createMaterialItemView(item, materialItems.size() - 1);
+                materialItemViews.add(itemView);
+                materialItemsContainer.addView(itemView);
+            });
+
+            DailyExpenseMath.forEachItem(root.opt("equipment"), equipmentObj -> {
+                EquipmentItem item = new EquipmentItem();
+                item.equipmentName = DailyExpenseMath.asString(equipmentObj.opt("equipmentName"));
+                if (equipmentObj.has("usageValue")) {
+                    item.usageValue = DailyExpenseMath.asDouble(equipmentObj.opt("usageValue"));
+                    String unit = DailyExpenseMath.asString(equipmentObj.opt("usageUnit"));
+                    item.usageUnit = unit.isEmpty() ? "hours" : unit;
+                } else if (equipmentObj.has("usage")) {
+                    item.usageValue = DailyExpenseMath.asDouble(equipmentObj.opt("usage"));
+                    item.usageUnit = "hours";
+                }
+                item.isOwned = DailyExpenseMath.asBoolean(equipmentObj.opt("isOwned"), false);
+                item.cost = DailyExpenseMath.asDouble(equipmentObj.opt("cost"));
+                if (item.cost > 0 && !item.isOwned) {
+                    item.isCostLocked = true;
+                }
+                if (equipmentObj.has("totalCost")) {
+                    item.totalCost = DailyExpenseMath.asDouble(equipmentObj.opt("totalCost"));
+                } else if (!item.isOwned && item.cost > 0 && item.usageValue > 0) {
+                    item.totalCost = convertToHours(item.usageValue, item.usageUnit) * item.cost;
+                }
+                equipmentItems.add(item);
+                View itemView = createEquipmentItemView(item, equipmentItems.size() - 1);
+                equipmentItemViews.add(itemView);
+                equipmentItemsContainer.addView(itemView);
+            });
+
+            DailyExpenseMath.forEachItem(root.opt("miscellaneous"), miscObj -> {
+                MiscellaneousItem item = new MiscellaneousItem();
+                item.expenseName = DailyExpenseMath.asString(miscObj.opt("expenseName"));
+                item.cost = DailyExpenseMath.asDouble(miscObj.opt("cost"));
+                miscItems.add(item);
+                View itemView = createMiscItemView(item, miscItems.size() - 1);
+                miscItemViews.add(itemView);
+                miscItemsContainer.addView(itemView);
+            });
+
+            calculateGrandTotal();
+            setEditMode(false);
+        } catch (Exception e) {
+            Log.e("DailyExpenses", "Failed applying expensesJson", e);
+            setEditMode(true);
+        }
+    }
+
+    private void applyExpenseSnapshot(com.google.firebase.database.DataSnapshot snapshot) {
+        clearExpenseViews();
+
+        if (snapshot.hasChild("labor")) {
+            for (com.google.firebase.database.DataSnapshot laborSnapshot : snapshot.child("labor").getChildren()) {
+                LaborItem item = new LaborItem();
+                item.numWorkers = DailyExpenseMath.asInt(laborSnapshot.child("numWorkers").getValue());
+                item.dailyWage = DailyExpenseMath.asDouble(laborSnapshot.child("dailyWage").getValue());
+                item.totalCost = DailyExpenseMath.asDouble(laborSnapshot.child("totalCost").getValue());
+                item.notes = DailyExpenseMath.asString(laborSnapshot.child("notes").getValue());
+                laborItems.add(item);
+                View itemView = createLaborItemView(item, laborItems.size() - 1);
+                laborItemViews.add(itemView);
+                laborItemsContainer.addView(itemView);
             }
-        });
+        }
+
+        if (snapshot.hasChild("material")) {
+            for (com.google.firebase.database.DataSnapshot materialSnapshot : snapshot.child("material").getChildren()) {
+                MaterialItem item = new MaterialItem();
+                item.materialName = DailyExpenseMath.asString(materialSnapshot.child("materialName").getValue());
+                item.quantity = DailyExpenseMath.asDouble(materialSnapshot.child("quantity").getValue());
+                item.quantityUnit = DailyExpenseMath.asString(materialSnapshot.child("quantityUnit").getValue());
+                item.unitCost = DailyExpenseMath.asDouble(materialSnapshot.child("unitCost").getValue());
+                String savedPriceUnit = DailyExpenseMath.asString(materialSnapshot.child("priceUnit").getValue());
+                item.priceUnit = savedPriceUnit.isEmpty() ? item.quantityUnit : savedPriceUnit;
+                item.totalCost = DailyExpenseMath.asDouble(materialSnapshot.child("totalCost").getValue());
+                materialItems.add(item);
+                View itemView = createMaterialItemView(item, materialItems.size() - 1);
+                materialItemViews.add(itemView);
+                materialItemsContainer.addView(itemView);
+            }
+        }
+
+        if (snapshot.hasChild("equipment")) {
+            for (com.google.firebase.database.DataSnapshot equipmentSnapshot : snapshot.child("equipment").getChildren()) {
+                EquipmentItem item = new EquipmentItem();
+                item.equipmentName = DailyExpenseMath.asString(equipmentSnapshot.child("equipmentName").getValue());
+                if (equipmentSnapshot.hasChild("usageValue")) {
+                    item.usageValue = DailyExpenseMath.asDouble(equipmentSnapshot.child("usageValue").getValue());
+                    String unit = DailyExpenseMath.asString(equipmentSnapshot.child("usageUnit").getValue());
+                    item.usageUnit = unit.isEmpty() ? "hours" : unit;
+                } else if (equipmentSnapshot.hasChild("usage")) {
+                    item.usageValue = DailyExpenseMath.asDouble(equipmentSnapshot.child("usage").getValue());
+                    item.usageUnit = "hours";
+                }
+                item.isOwned = DailyExpenseMath.asBoolean(equipmentSnapshot.child("isOwned").getValue(), false);
+                item.cost = DailyExpenseMath.asDouble(equipmentSnapshot.child("cost").getValue());
+                if (item.cost > 0 && !item.isOwned) {
+                    item.isCostLocked = true;
+                }
+                if (equipmentSnapshot.hasChild("totalCost")) {
+                    item.totalCost = DailyExpenseMath.asDouble(equipmentSnapshot.child("totalCost").getValue());
+                } else if (!item.isOwned && item.cost > 0 && item.usageValue > 0) {
+                    item.totalCost = convertToHours(item.usageValue, item.usageUnit) * item.cost;
+                }
+                equipmentItems.add(item);
+                View itemView = createEquipmentItemView(item, equipmentItems.size() - 1);
+                equipmentItemViews.add(itemView);
+                equipmentItemsContainer.addView(itemView);
+            }
+        }
+
+        if (snapshot.hasChild("miscellaneous")) {
+            for (com.google.firebase.database.DataSnapshot miscSnapshot : snapshot.child("miscellaneous").getChildren()) {
+                MiscellaneousItem item = new MiscellaneousItem();
+                item.expenseName = DailyExpenseMath.asString(miscSnapshot.child("expenseName").getValue());
+                item.cost = DailyExpenseMath.asDouble(miscSnapshot.child("cost").getValue());
+                miscItems.add(item);
+                View itemView = createMiscItemView(item, miscItems.size() - 1);
+                miscItemViews.add(itemView);
+                miscItemsContainer.addView(itemView);
+            }
+        }
+
+        calculateGrandTotal();
+        setEditMode(false);
+    }
+
+    private void clearExpenseViews() {
+        laborItems.clear();
+        materialItems.clear();
+        equipmentItems.clear();
+        miscItems.clear();
+        laborItemViews.clear();
+        materialItemViews.clear();
+        equipmentItemViews.clear();
+        miscItemViews.clear();
+        laborItemsContainer.removeAllViews();
+        materialItemsContainer.removeAllViews();
+        equipmentItemsContainer.removeAllViews();
+        miscItemsContainer.removeAllViews();
     }
 
     private void collectDataFromViews() {

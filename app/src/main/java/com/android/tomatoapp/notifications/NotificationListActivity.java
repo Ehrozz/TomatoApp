@@ -31,10 +31,7 @@ import com.android.tomatoapp.R;
 import com.android.tomatoapp.common.managers.AppNotificationManager;
 import com.android.tomatoapp.core.ui.BaseBottomNavActivity;
 
-import android.content.pm.ActivityInfo;
-import android.content.pm.PackageManager;
 import java.util.Collections;
-import java.util.Iterator;
 
 public class NotificationListActivity extends BaseBottomNavActivity {
     
@@ -178,61 +175,23 @@ public class NotificationListActivity extends BaseBottomNavActivity {
     }
     
     private void navigateToNotification(AppNotificationManager.AppNotification notification) {
-        if (notification.targetActivity == null || notification.targetActivity.isEmpty()) {
-            Toast.makeText(this, "No target activity specified", Toast.LENGTH_SHORT).show();
-            return;
-        }
-
-        Class<?> targetClass = resolveActivity(notification.targetActivity);
-        if (targetClass == null) {
-            Toast.makeText(this, "Target activity not found: " + notification.targetActivity,
-                    Toast.LENGTH_SHORT).show();
-            return;
-        }
-
-        Intent intent = new Intent(this, targetClass);
-
+        JSONObject extraData = null;
         if (notification.extraData != null && !notification.extraData.isEmpty()) {
             try {
-                JSONObject extraData = new JSONObject(notification.extraData);
-                Iterator<String> keys = extraData.keys();
-                while (keys.hasNext()) {
-                    String key = keys.next();
-                    intent.putExtra(key, extraData.optString(key));
-                }
-                // Workprogram expects "startDate"; fall back to "date" if missing
-                if (!extraData.has("startDate") && extraData.has("date")) {
-                    intent.putExtra("startDate", extraData.optString("date"));
-                }
+                extraData = new JSONObject(notification.extraData);
             } catch (Exception e) {
                 Log.w("NotifNav", "Bad extraData", e);
             }
         }
 
+        Intent intent = NotificationNavigation.resolveFromNotification(
+                this,
+                notification.type,
+                notification.targetActivity,
+                extraData);
         startActivity(intent);
         AppNotificationManager.removeNotification(this, notification.id);
         loadNotifications();
-    }
-
-    /** Finds the activity among those declared in the manifest, by full or simple name. */
-    private Class<?> resolveActivity(String name) {
-        try {
-            ActivityInfo[] activities = getPackageManager()
-                    .getPackageInfo(getPackageName(), PackageManager.GET_ACTIVITIES).activities;
-            if (activities == null) return null;
-            String simple = name.contains(".") ? name.substring(name.lastIndexOf('.') + 1) : name;
-            String bySimpleName = null;
-            for (ActivityInfo info : activities) {
-                if (info.name.equals(name)) return Class.forName(info.name);
-                if (bySimpleName == null && info.name.endsWith("." + simple)) {
-                    bySimpleName = info.name;
-                }
-            }
-            if (bySimpleName != null) return Class.forName(bySimpleName);
-        } catch (Exception e) {
-            Log.e("NotifNav", "Unresolved targetActivity: " + name, e);
-        }
-        return null;
     }
     
     private class NotificationAdapter extends RecyclerView.Adapter<NotificationAdapter.NotificationViewHolder> {

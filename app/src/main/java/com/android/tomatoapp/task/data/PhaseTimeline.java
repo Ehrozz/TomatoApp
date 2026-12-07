@@ -104,7 +104,7 @@ public final class PhaseTimeline {
             case Q1: return "Do seedlings have 3-5 true leaves?";
             case Q2: return "Are the plants starting to flower?";
             case Q3: return "Do many of the tomato plants have flowers?";
-            case Q4: return "Are fruits starting to mature (ripeness indication)?";
+            case Q4: return "Are fruits ripening and ready for harvest picks?";
             default: return "";
         }
     }
@@ -117,7 +117,14 @@ public final class PhaseTimeline {
 
     private LocalDate openEnd(int phase, LocalDate today) {
         LocalDate minimum = minEnd(phase);
-        if (phase == 5) return today != null ? today : minimum;
+        if (phase == 5) {
+            // Paint harvest / post-harvest into the future until stopDate is recorded.
+            LocalDate horizon = minimum;
+            if (today != null && (horizon == null || today.isAfter(horizon))) {
+                return today;
+            }
+            return horizon;
+        }
         if (today == null) return minimum;
         if (minimum == null) return today;
         return today.isAfter(minimum) ? today : minimum;
@@ -134,6 +141,9 @@ public final class PhaseTimeline {
                 return phase3 == null ? null : phase3.plusDays(13);
             case 4:
                 return phase4 == null ? null : phase4.plusDays(29);
+            case 5:
+                // Typical pick window; calendar keeps filling until farmer confirms harvest complete.
+                return phase5 == null ? null : phase5.plusDays(90);
             default:
                 return null;
         }

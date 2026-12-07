@@ -2,9 +2,9 @@ package com.android.tomatoapp.task.ui;
 
 import android.app.DatePickerDialog;
 import android.content.Intent;
+import android.graphics.Paint;
 import android.text.util.Linkify;
 import android.text.method.LinkMovementMethod;
-import android.util.Log;
 import android.util.Log;
 import android.os.Bundle;
 import android.view.LayoutInflater;
@@ -54,6 +54,7 @@ import com.android.tomatoapp.core.network.LocalDataManager;
 import com.android.tomatoapp.workprogram.data.WorkProgramEntity;
 import com.android.tomatoapp.workprogram.data.WorkProgramEntity;
 import com.android.tomatoapp.core.ui.BaseBottomNavActivity;
+import com.android.tomatoapp.detection.data.DetectionActionEntity;
 import com.android.tomatoapp.detection.data.DetectionHistoryManager;
 import com.android.tomatoapp.financial.ui.DailyExpensesActivity;
 import com.android.tomatoapp.monitoring.ui.PlantMonitoringActivity;
@@ -69,7 +70,7 @@ import com.android.tomatoapp.workprogram.data.ProgramHistory;
 
 public class DailyTask extends BaseBottomNavActivity {
 
-    private static final boolean UNLOCK_ALL_DATES = false;
+    private static final boolean UNLOCK_ALL_DATES = true; // DEMO: unlock all dates + advance AppClock
 
     private TextView cultivarNameHeader, dateHeader, taskSectionTitle, taskCountText;
     private ImageView cultivarImageHeader;
@@ -77,9 +78,17 @@ public class DailyTask extends BaseBottomNavActivity {
     private MaterialButton btnSkip;
     private MaterialButton btnMonitor;
     private MaterialButton btnDailyExpenses;
+    private MaterialButton btnRecordHarvest;
+    private String harvestDate;
+    /** Ensures the harvest-pick dialog is auto-shown at most once per Daily Task open. */
+    private boolean harvestPickPromptShown;
     private RecyclerView taskRecyclerView;
+    private View taskListCard;
+    private View contentColumn;
+    private View actionsScroll;
     private TaskAdapter taskAdapter;
     private List<TaskModel> taskList = new ArrayList<>();
+    private final java.util.Map<String, DetectionActionEntity> detectionActionsById = new java.util.HashMap<>();
     private boolean[] checkedTasks; // Track which tasks are checked
     private TextView programInsights;
 
@@ -107,6 +116,11 @@ public class DailyTask extends BaseBottomNavActivity {
     private volatile Double fetchedPrecip;
     private boolean scanLinked;
     private final List<OverdueTask> overdueTasks = new ArrayList<>();
+    /** Prevents stacked seed/phase prompt dialogs from multiple load paths. */
+    private boolean statusPromptsConsumed;
+    private boolean statusPromptShowing;
+    private AlertDialog activeStatusDialog;
+    private static final String PREFS_PHASE_HOLD = "phase_hold";
 
     private static final String[] SKIP_REASONS = {
             "Rain / bad weather",
@@ -135,7 +149,11 @@ public class DailyTask extends BaseBottomNavActivity {
         btnSkip = findViewById(R.id.btnSkipTasks);
         btnMonitor = findViewById(R.id.btnMonitorPlant);
         btnDailyExpenses = findViewById(R.id.btnDailyExpenses);
+        btnRecordHarvest = findViewById(R.id.btnRecordHarvest);
         taskRecyclerView = findViewById(R.id.taskRecyclerView);
+        taskListCard = findViewById(R.id.taskListCard);
+        contentColumn = findViewById(R.id.contentColumn);
+        actionsScroll = findViewById(R.id.actionsScroll);
         missedDayBanner = findViewById(R.id.missedDayBanner);
         phaseNoticeBanner = findViewById(R.id.phaseNoticeBanner);
 
@@ -213,10 +231,14 @@ public class DailyTask extends BaseBottomNavActivity {
         // Initialize checked tasks array
         checkedTasks = new boolean[taskList.size()];
 
-        // Setup RecyclerView
+        // Setup RecyclerView — card height fits content; scrolls when capped.
         taskRecyclerView.setLayoutManager(new LinearLayoutManager(this));
+        taskRecyclerView.setHasFixedSize(false);
+        taskRecyclerView.setItemAnimator(null);
+        taskRecyclerView.setNestedScrollingEnabled(true);
         taskAdapter = new TaskAdapter(taskList);
         taskRecyclerView.setAdapter(taskAdapter);
+        fitTaskListCard();
 
         // Update task count
         updateTaskCount();
@@ -245,7 +267,7 @@ public class DailyTask extends BaseBottomNavActivity {
 
         String finalStartDate = startDate;
         
-        btnComplete.setOnClickListener(v -> markAllTasksComplete());
+        btnComplete.setOnClickListener(v -> requestMarkAllTasksComplete());
         if (btnSkip != null) {
             btnSkip.setOnClickListener(v -> markTasksSkipped());
         }
@@ -256,6 +278,10 @@ public class DailyTask extends BaseBottomNavActivity {
         if (btnDailyExpenses != null) {
             btnDailyExpenses.setOnClickListener(v -> openDailyExpenses());
             btnDailyExpenses.setEnabled(!isNewProgram);
+        }
+        if (btnRecordHarvest != null) {
+            btnRecordHarvest.setOnClickListener(v -> showRecordHarvestDialog());
+            updateHarvestButtonVisibility();
         }
 
         applyPreviewLock();
@@ -272,9 +298,7 @@ public class DailyTask extends BaseBottomNavActivity {
                 com.android.tomatoapp.common.managers.TutorialManager.Module.DAILY_TASKS,
                 () -> {
                     suppressSeedPromptUntilTutorialDone = false;
-                    if (!isFinishing() && !maybeAskAboutSeeds()) {
-                        maybeAskPhaseSurvey();
-                    }
+                    if (!isFinishing()) tryAskStatusPrompts();
                 });
     }
 
@@ -288,10 +312,26 @@ public class DailyTask extends BaseBottomNavActivity {
                         .getCurrentUser();
 
         if (u != null) {
-            com.android.tomatoapp.core.network.LocalDataManager
-                    .getInstance(this)
-                    .processSyncQueue(this, u.getUid());
+            com.android.tomatoapp.core.network.LocalDataManager ldm =
+                    com.android.tomatoapp.core.network.LocalDataManager.getInstance(this);
+            ldm.processSyncQueue(this, u.getUid());
+            ldm.syncHarvestLogsFromFirebase(u.getUid());
             refreshScanLinked();
+            updateHarvestButtonVisibility();
+        }
+        // Pull in any scan follow-ups created while Camera / Plant Monitoring was open.
+        maybeReloadDetectionActions();
+    }
+
+    private void maybeReloadDetectionActions() {
+        if (isNewProgram || programId == null || date == null || taskRecyclerView == null) return;
+        FirebaseUser currentUser = FirebaseAuth.getInstance().getCurrentUser();
+        if (currentUser == null) return;
+        List<DetectionActionEntity> latest = LocalDataManager.getInstance(this)
+                .getDetectionActionsForDate(currentUser.getUid(), programId, date);
+        int latestCount = latest != null ? latest.size() : 0;
+        if (latestCount != detectionActionsById.size()) {
+            refreshTaskList();
         }
     }
 
@@ -300,7 +340,7 @@ public class DailyTask extends BaseBottomNavActivity {
         if (!previewMode) return;
         if (taskSectionTitle != null) taskSectionTitle.setText(
                 "Preview only. Complete the previous day's tasks to unlock this date.");
-        View[] actions = {btnComplete, btnSkip, btnMonitor, btnDailyExpenses};
+        View[] actions = {btnComplete, btnSkip, btnMonitor, btnDailyExpenses, btnRecordHarvest};
         for (View b : actions) if (b != null) b.setVisibility(View.GONE);
     }
 
@@ -331,6 +371,20 @@ public class DailyTask extends BaseBottomNavActivity {
                 }
                 if (total > 0) lines.add(String.format(Locale.US,
                         "Disease scans: %d total (%d on this date)", total, onDay));
+            } catch (Exception ignored) { }
+            try {
+                FirebaseUser u = FirebaseAuth.getInstance().getCurrentUser();
+                if (u != null) {
+                    LocalDataManager ldm = LocalDataManager.getInstance(app);
+                    double kg = ldm.sumLocalHarvestKg(u.getUid(), pid);
+                    double income = ldm.sumLocalHarvestIncome(u.getUid(), pid);
+                    int picks = ldm.getHarvestLogsFromLocal(u.getUid(), pid).size();
+                    if (picks > 0) {
+                        lines.add(String.format(Locale.US,
+                                "Harvest: %d picks, %.1f kg, ₱%.0f income",
+                                picks, kg, income));
+                    }
+                }
             } catch (Exception ignored) { }
             if (lines.isEmpty()) return;
             runOnUiThread(() -> {
@@ -408,6 +462,7 @@ public class DailyTask extends BaseBottomNavActivity {
                     phase3Date = firstNonEmpty(readNonEmptyString(snapshot, "phase3Date"), phase3Date);
                     phase4Date = firstNonEmpty(readNonEmptyString(snapshot, "phase4Date"), phase4Date);
                     phase5Date = firstNonEmpty(readNonEmptyString(snapshot, "phase5Date"), phase5Date);
+                    harvestDate = firstNonEmpty(readNonEmptyString(snapshot, "harvestDate"), harvestDate);
                     placementDate = readNonEmptyString(placement, "placementDate");
                     placementDate = firstNonEmpty(
                             placementDate, readNonEmptyString(snapshot, "placementDate"));
@@ -433,6 +488,8 @@ public class DailyTask extends BaseBottomNavActivity {
                     discardInvalidTransplantDate();
                     growthHabit = findGrowthHabit(cultivar);
                     maturityDays = findMaturityDays(cultivar);
+                    updateHarvestButtonVisibility();
+                    maybePromptHarvestPickForViewedDay();
                     loadPersistedDailyState(currentUser);
                 })
                 .addOnFailureListener(error -> {
@@ -458,6 +515,7 @@ public class DailyTask extends BaseBottomNavActivity {
                     phase3Date = firstNonEmpty(entity.phase3Date, phase3Date);
                     phase4Date = firstNonEmpty(entity.phase4Date, phase4Date);
                     phase5Date = firstNonEmpty(entity.phase5Date, phase5Date);
+                    harvestDate = firstNonEmpty(entity.harvestDate, harvestDate);
                     placementDate = firstNonEmpty(entity.placementDate, placementDate);
                     if (entity.plantCount > 0) programHasPlantCount = true;
                     if (entity.intakeStartPhase > 0) intakeStartPhase = entity.intakeStartPhase;
@@ -465,6 +523,8 @@ public class DailyTask extends BaseBottomNavActivity {
                     growthHabit = findGrowthHabit(cultivar);
                     maturityDays = findMaturityDays(cultivar);
                 }
+                updateHarvestButtonVisibility();
+                maybePromptHarvestPickForViewedDay();
                 loadPersistedDailyState(currentUser);
             });
         }).start();
@@ -512,16 +572,24 @@ public class DailyTask extends BaseBottomNavActivity {
     private void updateTaskCount() {
         int count = getActionTaskCount();
         int checkedCount = getCheckedCount();
-        if (taskAdapter != null) taskAdapter.notifyDataSetChanged();
-        
-        // Update button text
+        // Avoid full notifyDataSetChanged here — it collapses expand state and can
+        // overlap/hide sibling rows while a checkbox callback is still running.
+        if (taskAdapter != null) taskAdapter.refreshSectionCounts();
+
+        // Rule B: counters include scan follow-ups. Soft-warn still allows completing
+        // the day with open scan actions via Complete All.
         if (btnComplete != null) {
-            if (checkedCount == count && count > 0) {
+            if (dayCompleted) {
+                btnComplete.setText("Completed!");
+                btnComplete.setEnabled(false);
+            } else if (count > 0 && checkedCount >= count) {
                 btnComplete.setText("Completed!");
                 btnComplete.setEnabled(false);
             } else {
-                btnComplete.setText("Complete All");
-                btnComplete.setEnabled(true);
+                btnComplete.setText(count > 0
+                        ? "Complete (" + checkedCount + "/" + count + ")"
+                        : "Complete");
+                btnComplete.setEnabled(count > 0);
             }
         }
     }
@@ -529,7 +597,7 @@ public class DailyTask extends BaseBottomNavActivity {
     private int getCheckedCount() {
         int count = 0;
         if (checkedTasks != null) {
-            for (int index = 0; index < checkedTasks.length; index++) {
+            for (int index = 0; index < checkedTasks.length && index < taskList.size(); index++) {
                 if (checkedTasks[index] && isCountedTask(taskList.get(index))) count++;
             }
         }
@@ -537,12 +605,18 @@ public class DailyTask extends BaseBottomNavActivity {
     }
 
     private int getActionTaskCount() {
-        return taskAdapter == null ? 0 : taskAdapter.getActionableTaskCount();
+        int count = 0;
+        if (taskList == null) return 0;
+        for (TaskModel task : taskList) {
+            if (isCountedTask(task)) count++;
+        }
+        return count;
     }
 
+    /** Rule B: all MAIN / SCAN / MAINTENANCE tasks must be checked. */
     private boolean areAllTasksChecked() {
         if (checkedTasks == null || checkedTasks.length == 0 || getActionTaskCount() == 0) return false;
-        for (int i = 0; i < checkedTasks.length; i++) {
+        for (int i = 0; i < checkedTasks.length && i < taskList.size(); i++) {
             if (!isCountedTask(taskList.get(i))) continue;
             if (!checkedTasks[i]) return false;
         }
@@ -550,7 +624,41 @@ public class DailyTask extends BaseBottomNavActivity {
     }
 
     private boolean isCountedTask(TaskModel task) {
-        return "MAIN".equals(task.type) || "MAINTENANCE".equals(task.type);
+        if (task == null || task.type == null) return false;
+        return "MAIN".equals(task.type)
+                || "MAINTENANCE".equals(task.type)
+                || "SCAN".equals(task.type);
+    }
+
+    private void requestMarkAllTasksComplete() {
+        if (previewMode) return;
+        int openScanActions = countUncheckedDetectionActions();
+        if (openScanActions > 0) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Open scan follow-ups")
+                    .setMessage("You still have " + openScanActions
+                            + " treatment action(s) from a disease scan. You can complete the day now and finish those later, or review them first.")
+                    .setPositiveButton("Continue anyway", (d, w) -> markAllTasksComplete())
+                    .setNegativeButton("Review actions", null)
+                    .show();
+            return;
+        }
+        markAllTasksComplete();
+    }
+
+    private int countUncheckedDetectionActions() {
+        int count = 0;
+        if (checkedTasks == null) return 0;
+        for (int i = 0; i < taskList.size() && i < checkedTasks.length; i++) {
+            TaskModel task = taskList.get(i);
+            if (!isDetectionActionTask(task)) continue;
+            if (!checkedTasks[i]) count++;
+        }
+        return count;
+    }
+
+    private boolean isDetectionActionTask(TaskModel task) {
+        return task != null && task.id != null && detectionActionsById.containsKey(task.id);
     }
 
     private void markAllTasksComplete() {
@@ -562,6 +670,7 @@ public class DailyTask extends BaseBottomNavActivity {
             Toast.makeText(this, "Task marked complete (new program).", Toast.LENGTH_SHORT).show();
             finish();
         } else if (taskRef != null) {
+            persistCheckedDetectionActionStatuses();
             // Room first. The Firebase write is queued by persistence and must not block the screen.
             rememberTaskStatus("completed");
             taskRef.child(date).setValue("completed")
@@ -578,6 +687,20 @@ public class DailyTask extends BaseBottomNavActivity {
 
             syncClockToViewedDate();
             finish();
+        }
+    }
+
+    private void persistCheckedDetectionActionStatuses() {
+        FirebaseUser currentUser = FirebaseAuth.getInstance().getCurrentUser();
+        if (currentUser == null || checkedTasks == null) return;
+        LocalDataManager manager = LocalDataManager.getInstance(this);
+        for (int i = 0; i < taskList.size() && i < checkedTasks.length; i++) {
+            TaskModel task = taskList.get(i);
+            if (!isDetectionActionTask(task)) continue;
+            manager.updateDetectionActionStatus(
+                    currentUser.getUid(),
+                    task.id,
+                    checkedTasks[i] ? "completed" : "pending");
         }
     }
 
@@ -872,6 +995,10 @@ public class DailyTask extends BaseBottomNavActivity {
             if ("sowingDate".equals(field)) sowingDate = value;
             if ("transplantDate".equals(field)) transplantDate = value;
             if ("stopDate".equals(field)) stopDate = value;
+            if ("harvestDate".equals(field)) harvestDate = value;
+            if ("stopDate".equals(field)) {
+                autoCompleteScheduledTasksForHarvestEnd();
+            }
             if (taskRef != null && date != null) {
                 rememberTaskStatus("completed");
                 taskRef.child(date).setValue("completed")
@@ -880,7 +1007,11 @@ public class DailyTask extends BaseBottomNavActivity {
                         .addOnFailureListener(error ->
                                 Log.e("DailyTask", "Milestone day write failed " + date, error));
             }
-            finishMilestoneSave();
+            if ("stopDate".equals(field)) {
+                showHarvestEndReportThenFinish();
+            } else {
+                finishMilestoneSave();
+            }
         }).addOnFailureListener(error -> Toast.makeText(this,
                 "Could not record milestone: " + error.getMessage(), Toast.LENGTH_LONG).show());
     }
@@ -933,20 +1064,39 @@ public class DailyTask extends BaseBottomNavActivity {
         }
     }
 
+    /** Single entry for seed/phase prompts so load + tutorial cannot stack dialogs. */
+    private void tryAskStatusPrompts() {
+        if (statusPromptsConsumed || statusPromptShowing || suppressSeedPromptUntilTutorialDone) return;
+        if (isFinishing() || isDestroyed() || previewMode) return;
+        statusPromptsConsumed = true;
+        if (!maybeAskAboutSeeds()) {
+            maybeAskPhaseSurvey();
+        }
+    }
+
     private boolean maybeAskAboutSeeds() {
         if (suppressSeedPromptUntilTutorialDone) return false;
+        if (statusPromptShowing) return true;
         if (previewMode || !isSeedPromptDate() || isNewProgram || programId == null) return false;
-        new AlertDialog.Builder(this)
+        AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle("Do you already have seeds?")
                 .setMessage("Need help finding seeds? Ask your local agri-supply or municipal agriculture office.")
-                .setPositiveButton("Yes", (dialog, which) -> saveMilestone("seedsConfirmedDate", date))
+                .setPositiveButton("Yes", (d, which) -> saveMilestone("seedsConfirmedDate", date))
                 .setNegativeButton("No, not yet", null)
-                .show();
+                .setOnDismissListener(d -> {
+                    statusPromptShowing = false;
+                    if (activeStatusDialog == d) activeStatusDialog = null;
+                })
+                .create();
+        statusPromptShowing = true;
+        activeStatusDialog = dialog;
+        dialog.show();
         return true;
     }
 
     private void maybeAskPhaseSurvey() {
         if (suppressSeedPromptUntilTutorialDone) return;
+        if (statusPromptShowing) return;
         if (previewMode) return;
         if (isNewProgram || isFinishing() || isDestroyed()) return;
         if (programId == null || programId.isEmpty() || date == null) return;
@@ -973,6 +1123,7 @@ public class DailyTask extends BaseBottomNavActivity {
         java.time.LocalDate viewed = parseDateOrNull(date);
         if (viewed == null) {
             phaseNoticeBanner.setVisibility(View.GONE);
+            fitTaskListCard();
             return;
         }
         java.time.LocalDate transplant = parseDateOrNull(transplantDate);
@@ -988,10 +1139,12 @@ public class DailyTask extends BaseBottomNavActivity {
         }
         if (text == null) {
             phaseNoticeBanner.setVisibility(View.GONE);
+            fitTaskListCard();
             return;
         }
         phaseNoticeBanner.setText(text);
         phaseNoticeBanner.setVisibility(View.VISIBLE);
+        fitTaskListCard();
     }
 
     private void onPhaseYes(com.android.tomatoapp.task.data.PhaseTimeline.Question question,
@@ -1047,23 +1200,42 @@ public class DailyTask extends BaseBottomNavActivity {
     private void askFirstHarvestDate() {
         if (previewMode || isFinishing() || isDestroyed()) return;
         new AlertDialog.Builder(this)
-                .setTitle("You can now start harvesting.")
-                .setMessage("When is the first harvest date?")
+                .setTitle("Harvest period started (phase 5)")
+                .setMessage("Tomatoes are picked over many days while plants still have fruit. "
+                        + "When is the first harvest date? You can record each pick afterward.")
                 .setPositiveButton("Choose date", (dialog, which) -> {
                     java.time.LocalDate initial = parseDateOrNull(date);
                     if (initial == null) initial = AppClock.today(this);
                     DatePickerDialog picker = new DatePickerDialog(this, (view, year, month, day) -> {
-                        String harvest = java.time.LocalDate.of(year, month + 1, day).toString();
+                        java.time.LocalDate chosen = java.time.LocalDate.of(year, month + 1, day);
+                        String harvest = chosen.toString();
+                        harvestDate = harvest;
                         java.util.Map<String, Object> update = new java.util.HashMap<>();
                         update.put("harvestDate", harvest);
                         FirebaseUser currentUser = FirebaseAuth.getInstance().getCurrentUser();
                         if (currentUser == null || programId == null) return;
                         LocalDataManager.getInstance(this)
-                                .updateProgramFields(currentUser.getUid(), programId, update);
+                                .updateProgramFields(currentUser.getUid(), programId, update)
+                                .addOnSuccessListener(unused -> {
+                                    updateHarvestButtonVisibility();
+                                    java.time.LocalDate today = AppClock.today(this);
+                                    java.time.LocalDate viewed = parseDateOrNull(date);
+                                    // Only prompt for a pick when the chosen date is today or the day being viewed.
+                                    boolean recordNow = (today != null && !chosen.isAfter(today))
+                                            || (viewed != null && chosen.equals(viewed));
+                                    if (recordNow) {
+                                        showRecordHarvestDialog();
+                                    } else {
+                                        Toast.makeText(this,
+                                                "First harvest set for " + harvest
+                                                        + ". Open that day on the calendar to record picks.",
+                                                Toast.LENGTH_LONG).show();
+                                    }
+                                });
                     }, initial.getYear(), initial.getMonthValue() - 1, initial.getDayOfMonth());
                     picker.show();
                 })
-                .setNegativeButton("Later", null)
+                .setNegativeButton("Later", (d, w) -> updateHarvestButtonVisibility())
                 .show();
     }
 
@@ -1080,6 +1252,43 @@ public class DailyTask extends BaseBottomNavActivity {
                 .edit()
                 .putString(programId + "_" + question.name(), date)
                 .apply();
+        // Extend open-phase calendar fill through the next day so "not yet" still
+        // paints the following date until the farmer confirms the transition.
+        java.time.LocalDate viewed = parseDateOrNull(date);
+        if (viewed != null) {
+            extendPhaseHoldThrough(viewed.plusDays(1));
+        }
+    }
+
+    /** Soft calendar extension for an open phase after "No / not yet". */
+    private void extendPhaseHoldThrough(java.time.LocalDate holdThrough) {
+        if (programId == null || holdThrough == null) return;
+        android.content.SharedPreferences prefs =
+                getSharedPreferences(PREFS_PHASE_HOLD, MODE_PRIVATE);
+        String existing = prefs.getString(programId, null);
+        java.time.LocalDate keep = holdThrough;
+        java.time.LocalDate prev = parseDateOrNull(existing);
+        if (prev != null && prev.isAfter(keep)) keep = prev;
+        prefs.edit().putString(programId, keep.toString()).apply();
+        Intent result = new Intent();
+        result.putExtra("milestoneChanged", true);
+        setResult(RESULT_OK, result);
+        Toast.makeText(this,
+                "Phase stays open through " + keep + ". Ask again on the next check day.",
+                Toast.LENGTH_SHORT).show();
+    }
+
+    public static java.time.LocalDate readPhaseHoldThrough(android.content.Context context,
+                                                           String programId) {
+        if (context == null || programId == null) return null;
+        String raw = context.getSharedPreferences(PREFS_PHASE_HOLD, MODE_PRIVATE)
+                .getString(programId, null);
+        if (raw == null || raw.isEmpty()) return null;
+        try {
+            return java.time.LocalDate.parse(raw);
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     private void savePhaseDate(java.util.Map<String, Object> update) {
@@ -1096,12 +1305,16 @@ public class DailyTask extends BaseBottomNavActivity {
             if (update.containsKey("phase3Date")) phase3Date = String.valueOf(update.get("phase3Date"));
             if (update.containsKey("phase4Date")) phase4Date = String.valueOf(update.get("phase4Date"));
             if (update.containsKey("phase5Date")) phase5Date = String.valueOf(update.get("phase5Date"));
+            // Confirmed transition replaces any soft "not yet" hold on the calendar.
+            getSharedPreferences(PREFS_PHASE_HOLD, MODE_PRIVATE).edit().remove(programId).apply();
             Intent result = new Intent();
             result.putExtra("milestoneChanged", true);
             setResult(RESULT_OK, result);
             if (isFinishing() || isDestroyed()) return;
             refreshTaskList();
-            maybeAskPhaseSurvey();
+            // Allow a follow-up prompt only after an explicit Yes (new phase may unlock).
+            statusPromptsConsumed = false;
+            tryAskStatusPrompts();
         }).addOnFailureListener(error -> Toast.makeText(this,
                 "Could not record phase date: " + error.getMessage(), Toast.LENGTH_LONG).show());
     }
@@ -1114,6 +1327,7 @@ public class DailyTask extends BaseBottomNavActivity {
             java.time.LocalDate minDate, java.time.LocalDate maxDate,
             SurveyAnswer onYes, Runnable onNotYet) {
         if (isFinishing() || isDestroyed()) return;
+        if (statusPromptShowing) return;
         View view = LayoutInflater.from(this).inflate(R.layout.dialog_phase_survey, null);
         TextView titleView = view.findViewById(R.id.surveyTitle);
         TextView questionView = view.findViewById(R.id.surveyQuestion);
@@ -1156,6 +1370,10 @@ public class DailyTask extends BaseBottomNavActivity {
         AlertDialog dialog = new AlertDialog.Builder(this, R.style.CustomAlertDialog)
                 .setView(view)
                 .setCancelable(true)
+                .setOnDismissListener(d -> {
+                    statusPromptShowing = false;
+                    if (activeStatusDialog == d) activeStatusDialog = null;
+                })
                 .create();
         if (dialog.getWindow() != null) {
             dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
@@ -1168,6 +1386,8 @@ public class DailyTask extends BaseBottomNavActivity {
             dialog.dismiss();
             if (onYes != null) onYes.onAnswered(chosen[0]);
         });
+        statusPromptShowing = true;
+        activeStatusDialog = dialog;
         dialog.show();
     }
 
@@ -1241,7 +1461,7 @@ public class DailyTask extends BaseBottomNavActivity {
 
     private void loadPersistedDailyState(FirebaseUser currentUser) {
         if (isNewProgram || currentUser == null || programId == null) {
-            maybeAskAboutSeeds();
+            tryAskStatusPrompts();
             return;
         }
         if (taskRef == null || date == null || date.isEmpty()) {
@@ -1289,9 +1509,7 @@ public class DailyTask extends BaseBottomNavActivity {
             updateTaskCount();
             updateEmptyTaskState();
         }
-        if (!maybeAskAboutSeeds()) {
-            maybeAskPhaseSurvey();
-        }
+        tryAskStatusPrompts();
     }
 
     private boolean isOnboardingCompletedDate() {
@@ -1315,22 +1533,158 @@ public class DailyTask extends BaseBottomNavActivity {
 
     private void refreshTaskList() {
         taskList = getScheduledTasksForDate();
+        appendDetectionActionTasks(taskList);
         boolean wasCompleted = dayCompleted;
         checkedTasks = new boolean[taskList.size()];
-        if (wasCompleted) {
-            for (int i = 0; i < taskList.size(); i++) {
-                checkedTasks[i] = isCountedTask(taskList.get(i));
+        for (int i = 0; i < taskList.size(); i++) {
+            TaskModel task = taskList.get(i);
+            DetectionActionEntity action = detectionActionsById.get(task.id);
+            if (action != null && ("completed".equals(action.status) || "skipped".equals(action.status))) {
+                checkedTasks[i] = true;
+            } else if (wasCompleted && isCountedTask(task) && action == null) {
+                checkedTasks[i] = true;
             }
         }
         taskAdapter = new TaskAdapter(taskList);
         taskRecyclerView.setItemAnimator(null);
         taskRecyclerView.setAdapter(taskAdapter);
-        taskRecyclerView.post(() -> taskRecyclerView.requestLayout());
         updateTaskCount();
         updateEmptyTaskState();
         applyIntakeSkipNotice();
         updatePhaseNoticeBanner();
         loadOverdueTasks();
+        fitTaskListCard();
+    }
+
+    /**
+     * Shrink the task list card to its content when short; cap height and enable
+     * internal scrolling when content would push actions off-screen.
+     */
+    private void fitTaskListCard() {
+        if (taskListCard == null || taskRecyclerView == null || contentColumn == null) return;
+        taskRecyclerView.post(() -> {
+            if (isFinishing() || isDestroyed()) return;
+            int columnH = contentColumn.getHeight();
+            if (columnH <= 0) {
+                contentColumn.post(this::fitTaskListCard);
+                return;
+            }
+            int titleH = taskSectionTitle != null ? taskSectionTitle.getHeight() : 0;
+            int titleMargins = 0;
+            if (taskSectionTitle != null
+                    && taskSectionTitle.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
+                ViewGroup.MarginLayoutParams tm =
+                        (ViewGroup.MarginLayoutParams) taskSectionTitle.getLayoutParams();
+                titleMargins = tm.topMargin + tm.bottomMargin;
+            }
+            int actionsH = actionsScroll != null ? actionsScroll.getHeight() : 0;
+            int cardBottomMargin = 0;
+            if (taskListCard.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
+                cardBottomMargin =
+                        ((ViewGroup.MarginLayoutParams) taskListCard.getLayoutParams()).bottomMargin;
+            }
+            // Leave room for title + actions; spacer absorbs the rest outside the card.
+            int maxCardH = columnH - titleH - titleMargins - actionsH - cardBottomMargin;
+            int minCardH = (int) (120 * getResources().getDisplayMetrics().density);
+            if (maxCardH < minCardH) maxCardH = minCardH;
+
+            int width = taskRecyclerView.getWidth();
+            if (width <= 0) {
+                width = contentColumn.getWidth()
+                        - contentColumn.getPaddingLeft() - contentColumn.getPaddingRight()
+                        - (int) (32 * getResources().getDisplayMetrics().density);
+            }
+            int contentH = measureTaskRecyclerContentHeight(width);
+            int bannerH = 0;
+            if (missedDayBanner != null && missedDayBanner.getVisibility() == View.VISIBLE) {
+                bannerH += missedDayBanner.getHeight();
+                if (missedDayBanner.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
+                    bannerH += ((ViewGroup.MarginLayoutParams) missedDayBanner.getLayoutParams())
+                            .bottomMargin;
+                }
+            }
+            if (phaseNoticeBanner != null && phaseNoticeBanner.getVisibility() == View.VISIBLE) {
+                bannerH += phaseNoticeBanner.getHeight();
+                if (phaseNoticeBanner.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
+                    bannerH += ((ViewGroup.MarginLayoutParams) phaseNoticeBanner.getLayoutParams())
+                            .bottomMargin;
+                }
+            }
+            int innerPad = (int) (20 * getResources().getDisplayMetrics().density);
+            int needed = contentH + bannerH + innerPad;
+
+            ViewGroup.LayoutParams cardLp = taskListCard.getLayoutParams();
+            ViewGroup.LayoutParams rvLp = taskRecyclerView.getLayoutParams();
+            if (cardLp == null || rvLp == null) return;
+
+            if (needed <= maxCardH) {
+                cardLp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+                rvLp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+                taskRecyclerView.setNestedScrollingEnabled(false);
+            } else {
+                cardLp.height = maxCardH;
+                rvLp.height = Math.max(minCardH, maxCardH - bannerH - innerPad);
+                taskRecyclerView.setNestedScrollingEnabled(true);
+            }
+            taskListCard.setLayoutParams(cardLp);
+            taskRecyclerView.setLayoutParams(rvLp);
+        });
+    }
+
+    private int measureTaskRecyclerContentHeight(int width) {
+        if (taskAdapter == null || width <= 0) return 0;
+        int widthSpec = View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY);
+        int heightSpec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED);
+        int total = 0;
+        int count = taskAdapter.getItemCount();
+        for (int i = 0; i < count; i++) {
+            int viewType = taskAdapter.getItemViewType(i);
+            RecyclerView.ViewHolder holder = taskAdapter.createViewHolder(taskRecyclerView, viewType);
+            taskAdapter.onBindViewHolder(holder, i);
+            ViewGroup.LayoutParams lp = holder.itemView.getLayoutParams();
+            if (lp instanceof ViewGroup.MarginLayoutParams) {
+                ViewGroup.MarginLayoutParams mlp = (ViewGroup.MarginLayoutParams) lp;
+                int childWidth = Math.max(0, width - mlp.leftMargin - mlp.rightMargin);
+                int childWidthSpec = View.MeasureSpec.makeMeasureSpec(childWidth, View.MeasureSpec.EXACTLY);
+                holder.itemView.measure(childWidthSpec, heightSpec);
+                total += holder.itemView.getMeasuredHeight() + mlp.topMargin + mlp.bottomMargin;
+            } else {
+                holder.itemView.measure(widthSpec, heightSpec);
+                total += holder.itemView.getMeasuredHeight();
+            }
+        }
+        total += taskRecyclerView.getPaddingTop() + taskRecyclerView.getPaddingBottom();
+        return total;
+    }
+
+    private void appendDetectionActionTasks(List<TaskModel> tasks) {
+        detectionActionsById.clear();
+        if (isNewProgram || programId == null || date == null) return;
+        FirebaseUser currentUser = FirebaseAuth.getInstance().getCurrentUser();
+        if (currentUser == null) return;
+        List<DetectionActionEntity> actions = LocalDataManager.getInstance(this)
+                .getDetectionActionsForDate(currentUser.getUid(), programId, date);
+        for (DetectionActionEntity action : actions) {
+            if (action == null || action.id == null) continue;
+            detectionActionsById.put(action.id, action);
+            String phaseLabel = "From disease scan";
+            if (action.diseaseLabel != null && !action.diseaseLabel.isEmpty()) {
+                phaseLabel = "Scan: " + action.diseaseLabel;
+            }
+            // SCAN type keeps scheduled MAIN tasks visible in their own section.
+            tasks.add(new TaskModel(
+                    action.id,
+                    action.title != null ? action.title : "Scan follow-up",
+                    "Disease scan",
+                    "pest",
+                    dayNumber,
+                    phaseLabel,
+                    action.dueDate,
+                    action.dueDate,
+                    "SCAN",
+                    action.details
+            ));
+        }
     }
 
     private void updateEmptyTaskState() {
@@ -1354,6 +1708,7 @@ public class DailyTask extends BaseBottomNavActivity {
         if (show) {
             missedDayBanner.setText("This day was missed. Complete it late or skip it with a reason.");
         }
+        fitTaskListCard();
     }
 
     private boolean isViewedDateMissed() {
@@ -1497,7 +1852,8 @@ public class DailyTask extends BaseBottomNavActivity {
         try {
             TomatoWorkProgramScheduler.Input input = schedulerInput(day);
             for (TaskModel task : TomatoWorkProgramScheduler.getTasksForDate(input, day)) {
-                if ("MAIN".equals(task.type) || "MAINTENANCE".equals(task.type)) count++;
+                if ("MAIN".equals(task.type) || "MAINTENANCE".equals(task.type)
+                        || "SCAN".equals(task.type)) count++;
             }
         } catch (RuntimeException ignored) { }
         return count;
@@ -1600,6 +1956,215 @@ public class DailyTask extends BaseBottomNavActivity {
         startActivity(intent);
     }
 
+    /** Show Record Harvest once fruiting/harvest phase is open and the program is not stopped. */
+    private void updateHarvestButtonVisibility() {
+        if (btnRecordHarvest == null) return;
+        boolean canHarvest = !previewMode && !isNewProgram && programId != null
+                && stopDate == null
+                && (phase5Date != null || harvestDate != null || phase4Date != null);
+        btnRecordHarvest.setVisibility(canHarvest ? View.VISIBLE : View.GONE);
+        btnRecordHarvest.setEnabled(canHarvest);
+    }
+
+    /**
+     * When the farmer opens the calendar day that was saved as first harvest date,
+     * show the record-pick dialog (instead of only when choosing the date).
+     */
+    private void maybePromptHarvestPickForViewedDay() {
+        if (harvestPickPromptShown || previewMode || isFinishing() || isDestroyed()) return;
+        if (isNewProgram || programId == null || date == null || harvestDate == null) return;
+        if (stopDate != null) return;
+        if (!date.equals(harvestDate)) return;
+        harvestPickPromptShown = true;
+        taskRecyclerView.post(() -> {
+            if (isFinishing() || isDestroyed()) return;
+            showRecordHarvestDialog();
+        });
+    }
+
+    private void showRecordHarvestDialog() {
+        if (previewMode || isFinishing() || isDestroyed()) return;
+        if (isNewProgram || programId == null) {
+            Toast.makeText(this, "Save the work program first.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
+        if (user == null) return;
+
+        int pad = (int) (16 * getResources().getDisplayMetrics().density);
+        android.widget.LinearLayout layout = new android.widget.LinearLayout(this);
+        layout.setOrientation(android.widget.LinearLayout.VERTICAL);
+        layout.setPadding(pad, pad / 2, pad, 0);
+
+        final EditText kgInput = new EditText(this);
+        kgInput.setHint("Quantity harvested (kg)");
+        kgInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER
+                | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        layout.addView(kgInput);
+
+        final EditText priceInput = new EditText(this);
+        priceInput.setHint("Selling price per kg (₱)");
+        priceInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER
+                | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        layout.addView(priceInput);
+
+        final EditText notesInput = new EditText(this);
+        notesInput.setHint("Notes (optional)");
+        layout.addView(notesInput);
+
+        TextView hint = new TextView(this);
+        hint.setPadding(0, pad / 2, 0, 0);
+        hint.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+        hint.setText("Each pick is saved to Finance. Keep recording while plants still have fruit.");
+        layout.addView(hint);
+
+        final String pickDate = date != null ? date
+                : (AppClock.today(this) != null ? AppClock.today(this).toString() : null);
+
+        new AlertDialog.Builder(this)
+                .setTitle("Record harvest pick")
+                .setMessage("Date: " + (pickDate != null ? pickDate : "today"))
+                .setView(layout)
+                .setPositiveButton("Save", (d, which) -> {
+                    double kg;
+                    double price;
+                    try {
+                        kg = Double.parseDouble(kgInput.getText().toString().trim());
+                        String priceText = priceInput.getText().toString().trim();
+                        price = priceText.isEmpty() ? 0 : Double.parseDouble(priceText);
+                    } catch (NumberFormatException e) {
+                        Toast.makeText(this, "Enter a valid kg amount.", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    if (kg <= 0) {
+                        Toast.makeText(this, "Quantity must be greater than 0.", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    if (pickDate == null) {
+                        Toast.makeText(this, "Missing harvest date.", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    if (harvestDate == null) {
+                        harvestDate = pickDate;
+                        java.util.Map<String, Object> update = new java.util.HashMap<>();
+                        update.put("harvestDate", pickDate);
+                        LocalDataManager.getInstance(this)
+                                .updateProgramFields(user.getUid(), programId, update);
+                    }
+                    String notes = notesInput.getText() != null
+                            ? notesInput.getText().toString().trim() : "";
+                    LocalDataManager.getInstance(this).saveHarvestLog(
+                            user.getUid(), programId, pickDate, kg, price, notes,
+                            new LocalDataManager.LocalWriteCallback() {
+                                @Override
+                                public void onSuccess() {
+                                    if (isFinishing() || isDestroyed()) return;
+                                    Toast.makeText(DailyTask.this,
+                                            String.format(Locale.getDefault(),
+                                                    "Saved %.1f kg (₱%,.0f)", kg, kg * price),
+                                            Toast.LENGTH_SHORT).show();
+                                    updateHarvestButtonVisibility();
+                                    showProgramInsights();
+                                }
+
+                                @Override
+                                public void onFailure(Exception error) {
+                                    if (isFinishing() || isDestroyed()) return;
+                                    Toast.makeText(DailyTask.this,
+                                            "Could not save harvest: " + error.getMessage(),
+                                            Toast.LENGTH_LONG).show();
+                                }
+                            });
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    /** Checks remaining Daily Task items and detection actions for this harvest-end day. */
+    private void autoCompleteScheduledTasksForHarvestEnd() {
+        if (checkedTasks != null) {
+            for (int i = 0; i < checkedTasks.length && i < taskList.size(); i++) {
+                if (isCountedTask(taskList.get(i))) {
+                    checkedTasks[i] = true;
+                }
+            }
+        }
+        persistCheckedDetectionActionStatuses();
+        if (taskAdapter != null) {
+            taskAdapter.notifyDataSetChanged();
+        }
+    }
+
+    /** End-of-program yield/income report from recorded harvests and logged expenses. */
+    private void showHarvestEndReportThenFinish() {
+        FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
+        if (user == null || programId == null) {
+            finishMilestoneSave();
+            return;
+        }
+        final String uid = user.getUid();
+        new Thread(() -> {
+            LocalDataManager ldm = LocalDataManager.getInstance(this);
+            double totalKg = ldm.sumLocalHarvestKg(uid, programId);
+            double totalIncome = ldm.sumLocalHarvestIncome(uid, programId);
+            double totalExpenses = ldm.sumLocalDailyExpenses(uid, programId);
+            WorkProgramEntity program = ldm.getWorkProgramById(programId);
+            double area = program != null ? program.areaSize : 0;
+            int plants = program != null ? program.plantCount : 0;
+            String start = program != null && program.startingDate != null
+                    ? program.startingDate : (startDate != null ? startDate : "—");
+            double perHa = area > 0 ? totalKg / area : totalKg;
+            double net = totalIncome - totalExpenses;
+            int picks = ldm.getHarvestLogsFromLocal(uid, programId).size();
+            // Keep program yield/finance totals aligned for Finance, Analytics, and export.
+            java.util.Map<String, Object> update = new java.util.HashMap<>();
+            update.put("totalYield", totalKg);
+            update.put("actualYield", perHa);
+            update.put("actualYieldPerHa", null);
+            update.put("estimatedYieldPerHa", null);
+            update.put("adjustedIncome", totalIncome);
+            update.put("adjustedExpenses", totalExpenses);
+            update.put("loggedExpenses", totalExpenses);
+            update.put("loggedExpensesTotal", totalExpenses);
+            if (stopDate != null) update.put("harvestDate",
+                    harvestDate != null ? harvestDate : stopDate);
+            ldm.updateProgramFields(uid, programId, update);
+
+            String message = String.format(Locale.getDefault(),
+                    "Cultivar: %s\n"
+                            + "Start date: %s\n"
+                            + "Area: %s ha\n"
+                            + "Plants planted: %s\n"
+                            + "Harvest picks: %d\n"
+                            + "Total harvest: %,.1f kg%s\n"
+                            + "Gross harvest income: ₱%,.0f\n"
+                            + "Logged expenses: ₱%,.0f\n"
+                            + "Actual net income: ₱%,.0f\n\n"
+                            + "Saved for Finance and Analytics exports.",
+                    cultivar != null ? cultivar : "—",
+                    start,
+                    area > 0 ? String.format(Locale.getDefault(), "%,.3f", area) : "—",
+                    plants > 0 ? String.format(Locale.getDefault(), "%,d", plants) : "—",
+                    picks,
+                    totalKg,
+                    area > 0 ? String.format(Locale.getDefault(), " (%,.0f kg/ha)", perHa) : "",
+                    totalIncome,
+                    totalExpenses,
+                    net);
+
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                updateHarvestButtonVisibility();
+                new AlertDialog.Builder(this)
+                        .setTitle("Production summary")
+                        .setMessage(message)
+                        .setPositiveButton("OK", (d, which) -> finishMilestoneSave())
+                        .setCancelable(false)
+                        .show();
+            });
+        }).start();
+    }
+
     private java.time.LocalDate parseDateOrNull(String v) {
         try { return v == null || v.isEmpty() ? null : java.time.LocalDate.parse(v); }
         catch (RuntimeException e) { return null; }
@@ -1616,17 +2181,28 @@ public class DailyTask extends BaseBottomNavActivity {
 
     private void confirmMilestone(TaskModel task) {
         if (previewMode) return;
+        if (statusPromptShowing) return;
         if (date == null) {
             Toast.makeText(this, "No date selected.", Toast.LENGTH_SHORT).show();
             return;
         }
         if ("stop-indicator".equals(task.id)) {
-            new AlertDialog.Builder(this)
-                    .setTitle("Work Program Milestone")
-                    .setMessage("Have you harvested or tomato plants dies?")
-                    .setPositiveButton("Yes, all fruits are harvested", (dialog, which) -> saveMilestone("stopDate", date))
-                    .setNegativeButton("No, not yet", null)
-                    .show();
+            AlertDialog dialog = new AlertDialog.Builder(this)
+                    .setTitle("End harvesting?")
+                    .setMessage("Have you finished harvesting all remaining fruit (or have the plants died)? "
+                            + "This ends the work program and shows a yield and income report from your recorded harvests and expenses.")
+                    .setPositiveButton("Yes, harvesting complete",
+                            (d, which) -> saveMilestone("stopDate", date))
+                    .setNeutralButton("Record another pick", (d, which) -> showRecordHarvestDialog())
+                    .setNegativeButton("Not yet", null)
+                    .setOnDismissListener(d -> {
+                        statusPromptShowing = false;
+                        if (activeStatusDialog == d) activeStatusDialog = null;
+                    })
+                    .create();
+            statusPromptShowing = true;
+            activeStatusDialog = dialog;
+            dialog.show();
             return;
         }
         String field;
@@ -1660,11 +2236,15 @@ public class DailyTask extends BaseBottomNavActivity {
     }
 
     // RecyclerView Adapter
-    private class TaskAdapter extends RecyclerView.Adapter<TaskAdapter.TaskViewHolder> {
+    private class TaskAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         private final List<TaskModel> tasks;
         private final List<Object> rows = new ArrayList<>();
         private final List<OverdueTask> overdue = new ArrayList<>();
         private final java.util.Set<Integer> expandedTasks = new java.util.HashSet<>();
+        /** Task-list index → section title shown on that first task card. */
+        private final java.util.Map<Integer, String> inlineHeaders = new java.util.HashMap<>();
+        /** Task-list index → "done/all completed" for that section. */
+        private final java.util.Map<Integer, String> inlineCounts = new java.util.HashMap<>();
 
         TaskAdapter(List<TaskModel> tasks) {
             this.tasks = tasks;
@@ -1676,21 +2256,57 @@ public class DailyTask extends BaseBottomNavActivity {
             if (items != null) overdue.addAll(items);
             rebuildRows();
             notifyDataSetChanged();
+            fitTaskListCard();
         }
 
         private void rebuildRows() {
             rows.clear();
+            inlineHeaders.clear();
+            inlineCounts.clear();
             if (!overdue.isEmpty()) {
+                // Transparent label row (no white patch); overdue items stay below.
                 rows.add("Overdue (" + overdue.size() + ")");
                 rows.addAll(overdue);
             }
-            addSection("Milestones", "MILESTONE");
-            addSection("Main tasks", "MAIN");
-            addSection("Notes", "NOTE");
-            addSection("Maintenance tasks", "MAINTENANCE");
+            // All regular sections use inline labels on the first task card.
+            addInlineSection("Milestones", "MILESTONE");
+            addInlineSection("Main tasks", "MAIN");
+            if (!hasType("MAIN") && (hasType("SCAN") || hasType("MAINTENANCE"))) {
+                rows.add(EMPTY_MAIN_MARKER);
+            }
+            addInlineSection("Scan follow-ups", "SCAN");
+            addInlineSection("Notes", "NOTE");
+            addInlineSection("Maintenance tasks", "MAINTENANCE");
         }
 
-        private void addSection(String title, String... types) {
+        private boolean hasType(String type) {
+            for (TaskModel task : tasks) {
+                if (task != null && type.equals(task.type)) return true;
+            }
+            return false;
+        }
+
+        private void addInlineSection(String title, String type) {
+            List<Integer> indexes = indexesOfTypes(type);
+            if (indexes.isEmpty()) return;
+            int first = indexes.get(0);
+            // Notes / milestones are not completable checklist items — label only, no counters.
+            if ("NOTE".equals(type) || "MILESTONE".equals(type)) {
+                inlineHeaders.put(first, title);
+            } else {
+                inlineHeaders.put(first, title + " (" + indexes.size() + ")");
+                int done = 0;
+                for (int index : indexes) {
+                    if (checkedTasks != null && index < checkedTasks.length && checkedTasks[index]) {
+                        done++;
+                    }
+                }
+                inlineCounts.put(first, done + "/" + indexes.size() + " completed");
+            }
+            rows.addAll(indexes);
+        }
+
+        private List<Integer> indexesOfTypes(String... types) {
             List<Integer> indexes = new ArrayList<>();
             for (int i = 0; i < tasks.size(); i++) {
                 for (String type : types) {
@@ -1700,31 +2316,86 @@ public class DailyTask extends BaseBottomNavActivity {
                     }
                 }
             }
-            if (!indexes.isEmpty()) {
-                int count = indexes.size();
-                rows.add(title + " (" + count + ")");
-                rows.addAll(indexes);
-            }
+            return indexes;
         }
+
+        private static final int VIEW_HEADER = 0;
+        private static final int VIEW_TASK = 1;
+        private static final int VIEW_EMPTY = 2;
+        /** Sentinel row for empty Main section (must not match a real section title). */
+        private static final String EMPTY_MAIN_MARKER = "__empty_main__";
 
         @NonNull
         @Override
-        public TaskViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-            View view = LayoutInflater.from(parent.getContext())
-                    .inflate(viewType == 0 ? R.layout.item_task_section_header : R.layout.item_task,
-                            parent, false);
-            return new TaskViewHolder(view);
+        public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+            LayoutInflater inflater = LayoutInflater.from(parent.getContext());
+            if (viewType == VIEW_HEADER) {
+                return new HeaderViewHolder(inflater.inflate(R.layout.item_task_section_header, parent, false));
+            }
+            if (viewType == VIEW_EMPTY) {
+                return new EmptyViewHolder(inflater.inflate(R.layout.item_task_section_header, parent, false));
+            }
+            return new TaskViewHolder(inflater.inflate(R.layout.item_task, parent, false));
         }
 
         @Override
         public int getItemViewType(int position) {
-            return rows.get(position) instanceof String ? 0 : 1;
+            Object row = rows.get(position);
+            if (EMPTY_MAIN_MARKER.equals(row)) return VIEW_EMPTY;
+            if (row instanceof String) return VIEW_HEADER;
+            return VIEW_TASK;
         }
 
         @Override
-        public void onBindViewHolder(@NonNull TaskViewHolder holder, int position) {
-            if (rows.get(position) instanceof OverdueTask) {
-                OverdueTask item = (OverdueTask) rows.get(position);
+        public void onBindViewHolder(@NonNull RecyclerView.ViewHolder rawHolder, int position) {
+            Object row = rows.get(position);
+            if (rawHolder instanceof HeaderViewHolder) {
+                HeaderViewHolder holder = (HeaderViewHolder) rawHolder;
+                String title = String.valueOf(row);
+                holder.sectionTitle.setText(title);
+                holder.sectionTitle.setTextColor(ContextCompat.getColor(
+                        holder.itemView.getContext(), R.color.text));
+                holder.sectionTitle.setAlpha(1f);
+                holder.sectionTitle.setVisibility(View.VISIBLE);
+                holder.itemView.setVisibility(View.VISIBLE);
+                holder.itemView.setMinimumHeight(
+                        (int) (40 * holder.itemView.getResources().getDisplayMetrics().density));
+                boolean isAction = title.startsWith("Main tasks")
+                        || title.startsWith("Scan follow-ups")
+                        || title.startsWith("Maintenance tasks");
+                holder.sectionCount.setVisibility(isAction ? View.VISIBLE : View.GONE);
+                if (isAction) {
+                    String sectionType = title.startsWith("Main tasks") ? "MAIN"
+                            : title.startsWith("Scan follow-ups") ? "SCAN"
+                            : "MAINTENANCE";
+                    int done = 0;
+                    int all = 0;
+                    for (int i = 0; i < tasks.size() && i < checkedTasks.length; i++) {
+                        if (sectionType.equals(tasks.get(i).type)) {
+                            all++;
+                            if (checkedTasks[i]) done++;
+                        }
+                    }
+                    holder.sectionCount.setText(done + "/" + all + " completed");
+                    holder.sectionCount.setTextColor(ContextCompat.getColor(
+                            holder.itemView.getContext(), R.color.fresh_green));
+                }
+                return;
+            }
+            if (rawHolder instanceof EmptyViewHolder) {
+                EmptyViewHolder holder = (EmptyViewHolder) rawHolder;
+                holder.sectionTitle.setText("No main tasks scheduled today");
+                holder.sectionTitle.setTextColor(ContextCompat.getColor(
+                        holder.itemView.getContext(), R.color.muted));
+                holder.sectionCount.setVisibility(View.GONE);
+                return;
+            }
+            TaskViewHolder holder = (TaskViewHolder) rawHolder;
+            if (row instanceof OverdueTask) {
+                OverdueTask item = (OverdueTask) row;
+                if (holder.inlineSectionHeader != null) {
+                    holder.inlineSectionHeader.setVisibility(View.GONE);
+                }
                 holder.taskName.setText(item.name);
                 holder.taskSubtext.setText(item.detail);
                 holder.taskSubtext.setMovementMethod(null);
@@ -1739,101 +2410,173 @@ public class DailyTask extends BaseBottomNavActivity {
                 holder.taskSubtext.setAlpha(1.0f);
                 return;
             }
-            if (rows.get(position) instanceof String) {
-                String title = (String) rows.get(position);
-                holder.sectionTitle.setText(title);
-                boolean isAction = title.startsWith("Main tasks")
-                        || title.startsWith("Maintenance tasks");
-                holder.sectionCount.setVisibility(isAction ? View.VISIBLE : View.GONE);
-                if (isAction) {
-                    // FIX: "Maintenance tasks" also starts with "Main", so match the full prefix.
-                    String sectionType = title.startsWith("Main tasks") ? "MAIN" : "MAINTENANCE";
-                    int done = 0;
-                    int all = 0;
-                    for (int i = 0; i < tasks.size(); i++) {
-                        if (sectionType.equals(tasks.get(i).type)) {
-                            all++;
-                            if (checkedTasks[i]) done++;
-                        }
-                    }
-                    holder.sectionCount.setText(done + "/" + all + " completed");
-                }
-                return;
-            }
-            int taskIndex = (Integer) rows.get(position);
+            int taskIndex = (Integer) row;
             TaskModel task = tasks.get(taskIndex);
+            if (holder.inlineSectionHeader != null) {
+                String inlineTitle = inlineHeaders.get(taskIndex);
+                if (inlineTitle != null) {
+                    holder.inlineSectionHeader.setVisibility(View.VISIBLE);
+                    holder.inlineSectionTitle.setText(inlineTitle);
+                    holder.inlineSectionTitle.setTextColor(ContextCompat.getColor(
+                            holder.itemView.getContext(), R.color.text));
+                    String count = inlineCounts.get(taskIndex);
+                    if (count != null && holder.inlineSectionCount != null) {
+                        holder.inlineSectionCount.setVisibility(View.VISIBLE);
+                        holder.inlineSectionCount.setText(count);
+                    } else if (holder.inlineSectionCount != null) {
+                        holder.inlineSectionCount.setVisibility(View.GONE);
+                    }
+                } else {
+                    holder.inlineSectionHeader.setVisibility(View.GONE);
+                }
+            }
             holder.taskName.setText(task.taskName);
-            String subtext = task.category + " • " + task.phase;
-            if (task.startDate != null && task.endDate != null
-                    && !task.startDate.equals(task.endDate)) {
-                subtext += " • " + task.startDate + " to " + task.endDate;
-            }
-            if (task.details != null && !task.details.isEmpty()) {
-                subtext += "\n" + task.details;
-            }
+
+            final boolean expanded = expandedTasks.contains(taskIndex);
             final boolean hasGuide = com.android.tomatoapp.task.data.TaskKnowledgeBase.has(task.id);
-            final boolean guideExpanded = hasGuide && expandedTasks.contains(taskIndex);
-        if (hasGuide) {
-            if (guideExpanded) {
-                String guide = com.android.tomatoapp.task.data.TaskKnowledgeBase.guide(task.id,
-                        getIntent().getDoubleExtra("farmAreaHectares", 1.0), growthHabit,
-                        parseDateOrNull(date), parseDateOrNull(transplantDate), parseDateOrNull(sowingDate));
-                if (guide != null) subtext += "\n\n" + guide;
+            StringBuilder detail = new StringBuilder();
+            if (expanded) {
+                if (task.category != null && !task.category.isEmpty()) {
+                    detail.append(task.category);
+                }
+                if (task.phase != null && !task.phase.isEmpty()) {
+                    if (detail.length() > 0) detail.append(" • ");
+                    detail.append(task.phase);
+                }
+                if (task.startDate != null && task.endDate != null
+                        && !task.startDate.equals(task.endDate)) {
+                    if (detail.length() > 0) detail.append(" • ");
+                    detail.append(task.startDate).append(" to ").append(task.endDate);
+                }
+                if (task.details != null && !task.details.isEmpty()) {
+                    if (detail.length() > 0) detail.append("\n\n");
+                    detail.append(task.details);
+                }
+                if (hasGuide) {
+                    String guide = com.android.tomatoapp.task.data.TaskKnowledgeBase.guide(task.id,
+                            getIntent().getDoubleExtra("farmAreaHectares", 1.0), growthHabit,
+                            parseDateOrNull(date), parseDateOrNull(transplantDate), parseDateOrNull(sowingDate));
+                    if (guide != null && !guide.isEmpty()) {
+                        if (detail.length() > 0) detail.append("\n\n");
+                        detail.append(guide);
+                    }
+                }
             } else {
-                subtext += "\n▸ Tap for guide";
+                detail.append("▸ Tap for details");
             }
-        }
-        holder.taskSubtext.setText(subtext);
-        if (guideExpanded) {
-            Linkify.addLinks(holder.taskSubtext, Linkify.WEB_URLS);
-            holder.taskSubtext.setMovementMethod(LinkMovementMethod.getInstance());
-            holder.taskSubtext.setLinksClickable(true);
-        } else {
-            holder.taskSubtext.setMovementMethod(null);
-            holder.taskSubtext.setLinksClickable(false);
-        }
-        if (hasGuide) {
-            holder.itemView.setOnClickListener(v -> {
-                if (!expandedTasks.remove(taskIndex)) expandedTasks.add(taskIndex);
-                notifyItemChanged(holder.getAdapterPosition());
-            });
-        } else {
-            holder.itemView.setOnClickListener(null);
-        }
-            
+            // Collapsed: keep short even cards. Expanded: show full guide text.
+            holder.taskName.setMaxLines(expanded ? Integer.MAX_VALUE : 2);
+            holder.taskName.setEllipsize(expanded ? null : android.text.TextUtils.TruncateAt.END);
+            holder.taskSubtext.setMaxLines(expanded ? Integer.MAX_VALUE : 2);
+            holder.taskSubtext.setEllipsize(expanded ? null : android.text.TextUtils.TruncateAt.END);
+            holder.taskSubtext.setText(detail.toString());
+            holder.taskSubtext.setVisibility(View.VISIBLE);
+            if (expanded) {
+                Linkify.addLinks(holder.taskSubtext, Linkify.WEB_URLS);
+                holder.taskSubtext.setMovementMethod(LinkMovementMethod.getInstance());
+                holder.taskSubtext.setLinksClickable(true);
+            } else {
+                holder.taskSubtext.setMovementMethod(null);
+                holder.taskSubtext.setLinksClickable(false);
+            }
+            holder.itemView.setOnClickListener(v -> toggleExpanded(taskIndex));
+
             // Set icon based on task type
             int iconDrawable = getIconDrawable(task.iconType);
             holder.taskIcon.setBackground(ContextCompat.getDrawable(holder.itemView.getContext(), iconDrawable));
-            
+
             boolean isNote = "NOTE".equals(task.type);
             boolean isMilestone = "MILESTONE".equals(task.type);
+            boolean isScanAction = isDetectionActionTask(task);
+            // Scan follow-ups stay editable after day complete so soft-warn "finish later" works.
+            boolean checkboxLocked = previewMode || ((dayCompleted || isNote || isMilestone) && !isScanAction);
             holder.milestoneAction.setVisibility(isMilestone && !previewMode && !isMilestoneHistory(task)
                     ? View.VISIBLE : View.GONE);
             holder.milestoneAction.setOnClickListener(v -> confirmMilestone(task));
-            holder.taskCheckbox.setEnabled(!isNote && !isMilestone && !dayCompleted && !previewMode);
+            holder.taskCheckbox.setEnabled(!checkboxLocked);
             holder.taskCheckbox.setVisibility(isNote || isMilestone ? View.GONE : View.VISIBLE);
-            holder.taskCheckbox.setChecked(!isNote && !isMilestone && checkedTasks[taskIndex]);
-            
-            // Set checkbox listener
-            holder.taskCheckbox.setOnCheckedChangeListener(null); // Prevent triggering during binding
+            boolean checked = !isNote && !isMilestone
+                    && checkedTasks != null
+                    && taskIndex < checkedTasks.length
+                    && checkedTasks[taskIndex];
+            holder.taskCheckbox.setOnCheckedChangeListener(null);
+            holder.taskCheckbox.setChecked(checked);
+
+            final int bindIndex = taskIndex;
             holder.taskCheckbox.setOnCheckedChangeListener((buttonView, isChecked) -> {
-                if (isNote || isMilestone || dayCompleted || previewMode) return;
-                checkedTasks[taskIndex] = isChecked;
-                updateTaskCount();
-                
-                // Auto-complete when all tasks are checked
-                if (areAllTasksChecked() && !isNewProgram && taskRef != null) {
-                    markAllTasksComplete();
+                try {
+                    if (isNote || isMilestone || previewMode) return;
+                    if (dayCompleted && !isScanAction) return;
+                    if (checkedTasks == null || bindIndex < 0 || bindIndex >= checkedTasks.length) return;
+                    if (bindIndex >= taskList.size()) return;
+                    checkedTasks[bindIndex] = isChecked;
+                    applyCheckedStyle(holder.taskName, holder.taskSubtext, isChecked);
+                    if (isScanAction) {
+                        FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
+                        if (user != null) {
+                            LocalDataManager.getInstance(DailyTask.this)
+                                    .updateDetectionActionStatus(
+                                            user.getUid(),
+                                            task.id,
+                                            isChecked ? "completed" : "pending");
+                            taskRecyclerView.postDelayed(
+                                    DailyTask.this::maybeReloadDetectionActions, 250);
+                        }
+                    }
+                    updateTaskCount();
+                    int countRow = rowIndexForTask(bindIndex);
+                    if (countRow >= 0) notifyItemChanged(countRow);
+
+                    // Post auto-complete so we are not finishing mid-callback (crash risk).
+                    if (!dayCompleted && areAllTasksChecked() && !isNewProgram && taskRef != null) {
+                        taskRecyclerView.post(() -> {
+                            if (!isFinishing() && !isDestroyed() && areAllTasksChecked()) {
+                                requestMarkAllTasksComplete();
+                            }
+                        });
+                    }
+                } catch (RuntimeException error) {
+                    Log.e("DailyTask", "Checkbox update failed", error);
                 }
             });
-            
-            // Update text style if checked
-            if (checkedTasks[taskIndex]) {
-                holder.taskName.setAlpha(0.6f);
-                holder.taskSubtext.setAlpha(0.6f);
+
+            applyCheckedStyle(holder.taskName, holder.taskSubtext, checked);
+            holder.itemView.requestLayout();
+        }
+
+        private void toggleExpanded(int taskIndex) {
+            if (!expandedTasks.remove(taskIndex)) expandedTasks.add(taskIndex);
+            int row = rowIndexForTask(taskIndex);
+            if (row >= 0) {
+                notifyItemChanged(row);
+                fitTaskListCard();
+            }
+        }
+
+        private int rowIndexForTask(int taskIndex) {
+            for (int i = 0; i < rows.size(); i++) {
+                Object row = rows.get(i);
+                if (row instanceof Integer && ((Integer) row).intValue() == taskIndex) return i;
+            }
+            return -1;
+        }
+
+        void refreshSectionCounts() {
+            rebuildRows();
+            notifyDataSetChanged();
+            fitTaskListCard();
+        }
+
+        private void applyCheckedStyle(TextView name, TextView subtext, boolean checked) {
+            if (name == null) return;
+            if (checked) {
+                name.setPaintFlags(name.getPaintFlags() | Paint.STRIKE_THRU_TEXT_FLAG);
+                name.setAlpha(0.55f);
+                if (subtext != null) subtext.setAlpha(0.55f);
             } else {
-                holder.taskName.setAlpha(1.0f);
-                holder.taskSubtext.setAlpha(1.0f);
+                name.setPaintFlags(name.getPaintFlags() & ~Paint.STRIKE_THRU_TEXT_FLAG);
+                name.setAlpha(1.0f);
+                if (subtext != null) subtext.setAlpha(1.0f);
             }
         }
 
@@ -1859,11 +2602,34 @@ public class DailyTask extends BaseBottomNavActivity {
             }
         }
 
+        class HeaderViewHolder extends RecyclerView.ViewHolder {
+            final TextView sectionTitle;
+            final TextView sectionCount;
+
+            HeaderViewHolder(@NonNull View itemView) {
+                super(itemView);
+                sectionTitle = itemView.findViewById(R.id.sectionTitle);
+                sectionCount = itemView.findViewById(R.id.taskCountText);
+            }
+        }
+
+        class EmptyViewHolder extends RecyclerView.ViewHolder {
+            final TextView sectionTitle;
+            final TextView sectionCount;
+
+            EmptyViewHolder(@NonNull View itemView) {
+                super(itemView);
+                sectionTitle = itemView.findViewById(R.id.sectionTitle);
+                sectionCount = itemView.findViewById(R.id.taskCountText);
+            }
+        }
+
         class TaskViewHolder extends RecyclerView.ViewHolder {
             View taskIcon;
+            View inlineSectionHeader;
             TextView taskName, taskSubtext;
-            TextView sectionTitle;
-            TextView sectionCount;
+            TextView inlineSectionTitle;
+            TextView inlineSectionCount;
             MaterialCheckBox taskCheckbox;
             MaterialButton milestoneAction;
 
@@ -1874,20 +2640,15 @@ public class DailyTask extends BaseBottomNavActivity {
                 taskSubtext = itemView.findViewById(R.id.taskSubtext);
                 taskCheckbox = itemView.findViewById(R.id.taskCheckbox);
                 milestoneAction = itemView.findViewById(R.id.milestoneAction);
-                sectionTitle = itemView.findViewById(R.id.sectionTitle);
-                sectionCount = itemView.findViewById(R.id.taskCountText);
+                inlineSectionHeader = itemView.findViewById(R.id.inlineSectionHeader);
+                inlineSectionTitle = itemView.findViewById(R.id.inlineSectionTitle);
+                inlineSectionCount = itemView.findViewById(R.id.inlineSectionCount);
             }
-
         }
 
         int getActionableTaskCount() {
-            int count = 0;
-            for (Object row : rows) {
-                if (row instanceof Integer && isCountedTask(tasks.get((Integer) row))) {
-                    count++;
-                }
-            }
-            return count;
+            // Prefer list-based count so section headers / overdue rows cannot skew totals.
+            return DailyTask.this.getActionTaskCount();
         }
     }
 
