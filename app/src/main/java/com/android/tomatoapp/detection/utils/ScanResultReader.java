@@ -8,15 +8,47 @@ import java.util.Locale;
  */
 public final class ScanResultReader {
 
+    public static final String LADY_UNCONFIRMED = "Lady Beetle (Species Unconfirmed)";
+    public static final String LADY_BENEFICIAL = "Lady Beetle (Likely Beneficial)";
+    public static final String LADY_PEST = "Lady Beetle (Likely Pest, Epilachna)";
+
     public enum Kind {
-        DISEASE, DISORDER, HEALTHY, ROTTEN, UNCERTAIN, UNKNOWN
+        DISEASE, DISORDER, HEALTHY, ROTTEN, UNCERTAIN, UNKNOWN, BENEFICIAL, PEST
     }
 
     private ScanResultReader() { }
 
+    /** True when the title is any lady beetle result (plain or state-tagged). */
+    public static boolean isLadyBeetle(String title) {
+        return lower(title).contains("lady beetle");
+    }
+
+    /**
+     * Lady beetle state from the title. Plain "Lady Beetle" and other untagged
+     * lady titles count as Unconfirmed (old history).
+     */
+    public static String ladyState(String title) {
+        if (!isLadyBeetle(title)) return null;
+        String name = title == null ? "" : title.trim();
+        if (LADY_BENEFICIAL.equalsIgnoreCase(name) || lower(name).contains("likely beneficial")) {
+            return LADY_BENEFICIAL;
+        }
+        if (LADY_PEST.equalsIgnoreCase(name) || lower(name).contains("likely pest")) {
+            return LADY_PEST;
+        }
+        return LADY_UNCONFIRMED;
+    }
+
     public static Kind kindFromTitle(String title) {
         String name = lower(title);
         if (name.isEmpty()) return Kind.UNKNOWN;
+        // Lady beetle titles first — never classify them via pest-word or disease rules.
+        if (isLadyBeetle(title)) {
+            String state = ladyState(title);
+            if (LADY_BENEFICIAL.equals(state)) return Kind.BENEFICIAL;
+            if (LADY_PEST.equals(state)) return Kind.PEST;
+            return Kind.UNCERTAIN;
+        }
         if (name.contains("condition unconfirmed")) return Kind.UNCERTAIN;
         if (isInfectiousDisease(title)) return Kind.DISEASE;
         if (name.contains("rotten")) return Kind.ROTTEN;
@@ -30,6 +62,9 @@ public final class ScanResultReader {
      * Every other uncertain condition line is Unconfirmed.
      */
     public static Kind kindFrom(String title, String description) {
+        if (isLadyBeetle(title)) {
+            return kindFromTitle(title);
+        }
         if (conditionIsUncertain(description) && !lower(title).contains("rotten")) {
             return Kind.UNCERTAIN;
         }
@@ -125,11 +160,14 @@ public final class ScanResultReader {
             case HEALTHY: return "Healthy";
             case ROTTEN: return "Rotten";
             case UNCERTAIN: return "Unconfirmed";
+            case BENEFICIAL: return "Beneficial";
+            case PEST: return "Pest";
             default: return "Uncertain";
         }
     }
 
     public static String severityLabel(String title, String description) {
+        if (isLadyBeetle(title)) return "";
         Kind kind = kindFromTitle(title);
         if (kind == Kind.HEALTHY) return "";
         if (kind == Kind.DISEASE || kind == Kind.ROTTEN) return "High";
@@ -144,9 +182,13 @@ public final class ScanResultReader {
     /**
      * One line, with no leading type word.
      * Healthy fruit/leaf scans omit contagious and severity.
+     * Lady beetle results also omit contagious and severity.
      * An uncertain condition is Unknown / Unknown. Rotten with no condition line is Unknown / High.
      */
     public static String findingTypeLine(String title, String description) {
+        if (isLadyBeetle(title)) {
+            return "";
+        }
         Kind kind = kindFrom(title, description);
         if (kind == Kind.HEALTHY) {
             return "";

@@ -58,6 +58,7 @@ import com.android.tomatoapp.detection.leaf.LeafScanRunner;
 import com.android.tomatoapp.detection.ml.RoiPipeline;
 import com.android.tomatoapp.detection.utils.DetectionStatus;
 import com.android.tomatoapp.detection.utils.DetectionTestLog;
+import com.android.tomatoapp.detection.utils.ScanResultReader;
 
 import com.android.tomatoapp.R;
 import com.android.tomatoapp.common.models.DiseaseData;
@@ -118,6 +119,8 @@ public class CameraInterface extends BaseBottomNavActivity {
     public static final String EXTRA_LINKED_PHASE = "extra_linked_phase";
     public static final String EXTRA_DETECTION_TYPE = "extra_detection_type";
     public static final String EXTRA_LINKED_DATE = "extra_linked_date";
+    /** When true, device-back pops to Plant Monitoring instead of treating Scan as a hub. */
+    public static final String EXTRA_FROM_PLANT_MONITORING = "extra_from_plant_monitoring";
 
     private PreviewView previewView;
     private ImageCapture imageCapture;
@@ -1375,6 +1378,11 @@ public class CameraInterface extends BaseBottomNavActivity {
                         "This doesn't look like a tomato leaf. Please frame a single tomato leaf.");
             }
 
+            // Pest lady beetle: never auto-label beneficial vs pest; start Unconfirmed.
+            if (currentModelType == ModelType.PEST && ScanResultReader.isLadyBeetle(mappedLabel)) {
+                mappedLabel = ScanResultReader.LADY_UNCONFIRMED;
+            }
+
             String top1Name = displayName(labels.get(topIndices[0]), labelMapping);
             String top2Name = displayName(labels.get(topIndices[1]), labelMapping);
             DetectionStatus status;
@@ -1492,9 +1500,20 @@ public class CameraInterface extends BaseBottomNavActivity {
             }
             
             // Generate dynamic description based on predictions
-            String dynamicDescription = generateDynamicDescription(
-                    mappedLabel, maxProb, topIndices, topProbs, labels, isAmbiguous, confidenceLevel
-            );
+            String dynamicDescription;
+            boolean ladyBeetleUnconfirmed = currentModelType == ModelType.PEST
+                    && ScanResultReader.isLadyBeetle(mappedLabel);
+            if (ladyBeetleUnconfirmed) {
+                String pct = String.format(Locale.getDefault(), "%.1f%%", maxProb * 100);
+                dynamicDescription = "The model sees a lady beetle (" + pct + "). "
+                        + "Species is unconfirmed — many lady beetles are beneficial predators, "
+                        + "while Epilachna ('peste ng talong') chew leaves. "
+                        + "Check the leaves before spraying.";
+            } else {
+                dynamicDescription = generateDynamicDescription(
+                        mappedLabel, maxProb, topIndices, topProbs, labels, isAmbiguous, confidenceLevel
+                );
+            }
             
             // Get static disease info as reference, but make it secondary to dynamic analysis
             DiseaseInfo staticInfo = DiseaseData.getDiseaseInfo(mappedLabel);
@@ -1566,6 +1585,13 @@ public class CameraInterface extends BaseBottomNavActivity {
                     results.put("pestDescription", "Pest information not available in database.");
                 }
                 results.put("confidenceWarning", confidenceWarning);
+
+                if (ladyBeetleUnconfirmed) {
+                    // Never say "pest detected" for Unconfirmed / Likely Beneficial.
+                    results.put("notificationTitle", "Lady beetle found");
+                    results.put("notificationMessage",
+                            "Species unconfirmed. Check the leaves before spraying.");
+                }
             }
 
         } catch (Exception e) {
@@ -1623,7 +1649,6 @@ public class CameraInterface extends BaseBottomNavActivity {
                 detectionResults.getOrDefault("confidenceWarning", "")
         );
         DetectionHistoryManager.setScanDate(this, imageUriString, scanDate());
-        createDetectionFollowUpTasks(detectionResults, imageUriString);
         persistDetectionForProgram(detectionResults, imageUri);
         if (detectionResults != null && !TextUtils.isEmpty(linkedProgramId)) {
             detectionResults.put("programId", linkedProgramId);
@@ -1644,6 +1669,8 @@ public class CameraInterface extends BaseBottomNavActivity {
         }
         intent.putExtra("detectionCultivar", selectedCultivarLabel);
         intent.putExtra("detectionPhase", selectedPhase);
+        // DetectionResults asks before adding scan tasks to the work program.
+        intent.putExtra(DetectionResults.EXTRA_OFFER_FOLLOW_UP_TASKS, true);
         // Keep Camera under Results so back returns here for another scan.
         startActivity(intent);
     }
@@ -1767,48 +1794,6 @@ public class CameraInterface extends BaseBottomNavActivity {
         runOnUiThread(() ->
                 Toast.makeText(this, R.string.monitor_detection_saved_to_program, Toast.LENGTH_SHORT).show()
         );
-    }
-
-    private void createDetectionFollowUpTasks(HashMap<String, String> detectionResults, String imageUriString) {
-        if (detectionResults == null) return;
-        if (TextUtils.isEmpty(linkedProgramId)) {
-            Log.w(TAG, "Skip detection follow-up tasks: no linked work program");
-            runOnUiThread(() -> Toast.makeText(this,
-                    "Link a work program to add treatment tasks to Daily Tasks.",
-                    Toast.LENGTH_LONG).show());
-            return;
-        }
-        FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
-        if (user == null) {
-            Log.w(TAG, "Skip detection follow-up tasks: user not signed in");
-            return;
-        }
-        String dueDate = scanDate();
-        String detectionId = imageUriString != null ? imageUriString : String.valueOf(scanTimestamp());
-        java.util.List<com.android.tomatoapp.detection.data.DetectionActionEntity> actions =
-                com.android.tomatoapp.detection.data.DetectionActionGenerator.buildFromDetectionResults(
-                        user.getUid(),
-                        linkedProgramId,
-                        detectionId,
-                        detectionResults,
-                        dueDate
-                );
-        if (actions.isEmpty()) {
-            Log.w(TAG, "No detection follow-up tasks generated for "
-                    + detectionResults.get("title") + " on " + dueDate);
-            return;
-        }
-        int saved = com.android.tomatoapp.core.network.LocalDataManager.getInstance(this)
-                .saveDetectionActionsSync(actions);
-        Log.d(TAG, "Created " + saved + " detection follow-up tasks for program "
-                + linkedProgramId + " due " + dueDate);
-        if (saved > 0) {
-            final int count = saved;
-            final String dateLabel = dueDate;
-            runOnUiThread(() -> Toast.makeText(this,
-                    count + " treatment/follow-up task(s) added to Daily Tasks for " + dateLabel,
-                    Toast.LENGTH_LONG).show());
-        }
     }
 
     private void persistDetectionLog(String userId,

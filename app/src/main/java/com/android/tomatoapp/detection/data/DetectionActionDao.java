@@ -58,4 +58,11 @@ public interface DetectionActionDao {
 
     @Query("SELECT * FROM detection_actions WHERE userId = :userId AND programId = :programId AND detectionId = :detectionId AND actionKind = 'recheck' LIMIT 1")
     DetectionActionEntity getRecheckForDetection(String userId, String programId, String detectionId);
+
+    /** Open follow-ups for a detection (pending treatment/care or awaiting recheck). */
+    @Query("SELECT * FROM detection_actions WHERE userId = :userId AND programId = :programId AND detectionId = :detectionId AND (status = 'pending' OR status = 'awaiting_treatment') ORDER BY sortOrder ASC, createdAt ASC")
+    List<DetectionActionEntity> getOpenByDetection(String userId, String programId, String detectionId);
+
+    @Query("DELETE FROM detection_actions WHERE id = :id")
+    void deleteById(String id);
 }

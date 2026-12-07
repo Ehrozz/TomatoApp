@@ -232,6 +232,110 @@ public class DetectionHistoryManager {
     }
 
     /**
+     * Rewrites title/text fields for the history entry that matches imageUri.
+     * Prefs are rewritten in place (appendToUserPrefs dedupes, so do not append).
+     * Room: find by imageUri, deleteByImageAndTimestamp, then insert with the same id/timestamp.
+     */
+    public static void updateEntryText(Context context,
+                                       String imageUri,
+                                       String newTitle,
+                                       String description,
+                                       String symptoms,
+                                       String cause,
+                                       String cure,
+                                       String prevention) {
+        if (context == null || imageUri == null || imageUri.isEmpty()) return;
+        FirebaseUser currentUser = FirebaseAuth.getInstance().getCurrentUser();
+        if (currentUser == null) {
+            Log.w(TAG, "updateEntryText skipped: no signed-in user");
+            return;
+        }
+        String userId = currentUser.getUid();
+
+        rewriteUserPrefsText(context, userId, imageUri, newTitle, description,
+                symptoms, cause, cure, prevention);
+
+        try {
+            runDb(context, db -> {
+                List<DetectionHistoryEntity> all = db.detectionHistoryDao().getAllByUser(userId);
+                DetectionHistoryEntity match = null;
+                if (all != null) {
+                    for (DetectionHistoryEntity entity : all) {
+                        if (entity != null && imageUri.equals(entity.imageUri)) {
+                            if (match == null || entity.timestamp > match.timestamp) {
+                                match = entity;
+                            }
+                        }
+                    }
+                }
+                if (match == null) return;
+                String id = match.id;
+                long timestamp = match.timestamp;
+                db.detectionHistoryDao().deleteByImageAndTimestamp(imageUri, timestamp);
+                DetectionHistoryEntity updated = new DetectionHistoryEntity(
+                        id,
+                        match.userId,
+                        match.programId,
+                        match.imageUri,
+                        newTitle != null ? newTitle : match.disease,
+                        match.accuracy,
+                        description != null ? description : match.description,
+                        symptoms != null ? symptoms : match.symptoms,
+                        cause != null ? cause : match.cause,
+                        cure != null ? cure : match.cure,
+                        prevention != null ? prevention : match.prevention,
+                        match.pestTitle,
+                        match.pestDescription,
+                        match.pestImageUri,
+                        timestamp,
+                        match.cultivar,
+                        match.phase,
+                        System.currentTimeMillis()
+                );
+                db.detectionHistoryDao().insert(updated);
+            });
+        } catch (Exception e) {
+            Log.e(TAG, "Error updating detection history entry text", e);
+        }
+    }
+
+    private static void rewriteUserPrefsText(Context context,
+                                             String userId,
+                                             String imageUri,
+                                             String newTitle,
+                                             String description,
+                                             String symptoms,
+                                             String cause,
+                                             String cure,
+                                             String prevention) {
+        SharedPreferences prefs = context.getSharedPreferences(
+                userHistoryPrefsName(userId), Context.MODE_PRIVATE);
+        try {
+            JSONArray historyArray = new JSONArray(prefs.getString(KEY_HISTORY, "[]"));
+            JSONArray rewritten = new JSONArray();
+            boolean updated = false;
+            for (int i = 0; i < historyArray.length(); i++) {
+                JSONObject entry = historyArray.getJSONObject(i);
+                if (!updated && imageUri.equals(entry.optString("imageUri", ""))) {
+                    if (newTitle != null) entry.put("disease", newTitle);
+                    if (description != null) entry.put("description", description);
+                    if (symptoms != null) entry.put("symptoms", symptoms);
+                    if (cause != null) entry.put("cause", cause);
+                    if (cure != null) entry.put("cure", cure);
+                    if (prevention != null) entry.put("prevention", prevention);
+                    updated = true;
+                }
+                rewritten.put(entry);
+            }
+            if (updated) {
+                prefs.edit().putString(KEY_HISTORY, rewritten.toString()).apply();
+            }
+        } catch (JSONException e) {
+            Log.e(TAG, "Error rewriting user detection history prefs", e);
+        }
+    }
+
+    /**
      * One-time: assign legacy unscoped SharedPreferences history to this user, then clear it
      * so another account on the same device does not inherit those scans.
      */

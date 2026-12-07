@@ -232,7 +232,7 @@
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal"
+                android:orientation="vertical"
                 android:layout_marginBottom="16dp">
 
                 <com.google.android.material.button.MaterialButton
@@ -248,6 +248,22 @@
                     app:iconSize="20dp"
                     app:backgroundTint="@color/warm_orange"
                     android:textColor="@color/white" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnAddScanTasks"
+                    android:layout_width="match_parent"
+                    android:layout_height="56dp"
+                    android:layout_marginTop="10dp"
+                    android:text="Add to my work program"
+                    android:textAllCaps="false"
+                    android:textStyle="bold"
+                    android:textSize="14sp"
+                    android:visibility="gone"
+                    app:cornerRadius="16dp"
+                    app:strokeWidth="2dp"
+                    app:strokeColor="@color/fresh_green"
+                    app:backgroundTint="@color/fresh_green_light"
+                    android:textColor="@color/fresh_green" />
             </LinearLayout>
 
         </LinearLayout>

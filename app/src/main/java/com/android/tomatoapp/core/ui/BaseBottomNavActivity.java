@@ -106,6 +106,12 @@ public abstract class BaseBottomNavActivity extends AppCompatActivity {
 
     /** True for screens that are direct bottom-navigation destinations. */
     private boolean isBottomNavHub() {
+        // Plant Monitoring opens Camera nested in the work-program stack; back must pop,
+        // not jump Home. Bottom-nav Scan and IPM disease scan still treat Camera as a hub.
+        if (this instanceof CameraInterface
+                && getIntent().getBooleanExtra(CameraInterface.EXTRA_FROM_PLANT_MONITORING, false)) {
+            return false;
+        }
         return this instanceof AnalyticsActivity
                 || this instanceof WorkProgramSelection
                 || this instanceof SettingsActivity

@@ -129,6 +129,9 @@ public final class TomatoWorkProgramScheduler {
 
         List<ScheduledTask> result = new ArrayList<>();
         addMilestones(result, input, viewedDate);
+
+        // Field land-prep track — runs whether or not nursery sowing has started.
+        // Tray/seedbed sowing is parallel: confirming sowing must not end field prep.
         add(result, "plow", 1, TaskTemplate.Type.MAIN, "Plow the land", plowStart, plowEnd,
                 "planting-start", 0, input.variety,
                 "Duration depends on the size of the farmland (at " + input.hectaresPerPlowingDay
@@ -136,12 +139,39 @@ public final class TomatoWorkProgramScheduler {
         add(result, "harrow", 1, TaskTemplate.Type.MAIN, "Harrowing", plowEnd, plowEnd,
                 "plow", 0, input.variety,
                 "On the last plowing, perform harrowing on the same date. Duration depends on the size of the land.");
+        add(result, "land-preparation", 1, TaskTemplate.Type.MAIN,
+                "Prepare land and growing area", scheduleStartDate, scheduleStartDate,
+                "planting-start", 0, input.variety,
+                "Prepare the land, beds, furrows, and growing area. Nursery sowing in trays/seedbeds can run in parallel.");
+        addRecurring(result, "land-water", 1, TaskTemplate.Type.MAINTENANCE,
+                "Maintain soil moisture", scheduleStartDate.plusDays(1), phase1End,
+                "planting-start", 2, input.variety,
+                "Water or maintain field soil moisture as needed while preparing the land for transplant.");
+
+        // Furrows: aim to finish before transplant (or ~2 days before typical DAS-25 transplant).
+        LocalDate bedsTarget;
+        if (transplant != null) {
+            bedsTarget = transplant.minusDays(2);
+        } else if (sowing != null) {
+            bedsTarget = sowing.plusDays(23);
+        } else {
+            bedsTarget = scheduleStartDate.plusDays(21);
+        }
+        LocalDate bedsDate = max(plowEnd, bedsTarget);
+        if (transplant != null && bedsDate.isAfter(transplant)) {
+            bedsDate = transplant;
+        }
+        add(result, "beds", 1, TaskTemplate.Type.MAIN, "Construct furrows", bedsDate,
+                bedsDate, "plow", 0, input.variety,
+                bedDetails(input.variety));
+
+        // Nursery track — unlocked by confirmed sowing; does not replace field prep.
         boolean sowingUnlocked = sowing != null && input.seedsConfirmedDate != null
                 && !sowing.isBefore(input.seedsConfirmedDate);
         if (sowingUnlocked) {
             add(result, "sow", 1, TaskTemplate.Type.MAIN, "Sow seeds in seedbed/trays", sowing, sowing,
                     "seeds-confirmed", 0, input.variety,
-                    "Sow seeds at 0.5-1 cm depth in trays or seedbeds, one seed per hole.");
+                    "Sow seeds at 0.5-1 cm depth in trays or seedbeds, one seed per hole. Field land prep continues in parallel until transplant.");
             addRecurring(result, "seedling-water", 1, TaskTemplate.Type.MAINTENANCE,
                     "Water seedlings daily or as needed", sowing.plusDays(1), phase1End, "sow", 1, input.variety,
                     "Water seedlings daily or as needed to maintain moisture.");
@@ -155,21 +185,6 @@ public final class TomatoWorkProgramScheduler {
                         sowing.plusDays(14), phase1End, "sow", 0, input.variety,
                         "Tap for a short summary of Phase 1, then answer the phase question to continue.");
             }
-        } else {
-            add(result, "land-preparation", 1, TaskTemplate.Type.MAIN,
-                    "Prepare land and growing area", scheduleStartDate, scheduleStartDate,
-                    "planting-start", 0, input.variety,
-                    "Prepare the land, beds, furrows, and growing area before sowing.");
-            addRecurring(result, "land-water", 1, TaskTemplate.Type.MAINTENANCE,
-                    "Maintain soil moisture", scheduleStartDate.plusDays(1), phase1End,
-                    "planting-start", 2, input.variety,
-                    "Water or maintain soil moisture as needed while the land is being prepared.");
-        }
-        if (plowEnd != null) {
-            LocalDate bedsDate = max(scheduleStartDate.plusDays(21), plowEnd);
-            add(result, "beds", 1, TaskTemplate.Type.MAIN, "Construct furrows", bedsDate,
-                    bedsDate, "plow", 0, input.variety,
-                    bedDetails(input.variety));
         }
 
         if (transplant != null) {

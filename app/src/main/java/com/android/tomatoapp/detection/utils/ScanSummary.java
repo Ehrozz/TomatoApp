@@ -87,8 +87,8 @@ public final class ScanSummary {
 
         String contagious = "";
         String severity = "";
-        if (kind == ScanResultReader.Kind.HEALTHY) {
-            // Healthy fruit/leaf: no contagious or severity findings.
+        if (kind == ScanResultReader.Kind.HEALTHY || ScanResultReader.isLadyBeetle(normalized)) {
+            // Healthy and lady beetle: no contagious or severity findings.
         } else {
             contagious = "Unknown";
             severity = "Unknown";

@@ -50,20 +50,18 @@ public class DiseaseData {
                         "• Manage weeds and volunteer tomato plants\n" +
                         "• Use resistant or tolerant varieties where available\n" +
                         "• Prefer seedling protection under nets before field planting",
-                "No pesticide cures TYLCV in an already infected plant.\n\n"
+                "No pesticide cures TYLCV in an already infected plant. Fungicides (Amistar, Score, Ridomil) and "
+                        + "caterpillar insecticides (Proclaim, Match) do not treat the virus.\n\n"
                         + "What to do:\n"
-                        + "1) Check leaf undersides for whitefly adults and nymphs.\n"
-                        + "2) Remove and destroy plants confirmed to have TYLCV (virus stays in those plants even if whiteflies are reduced).\n"
-                        + "3) Place yellow sticky traps to monitor whiteflies.\n"
-                        + "4) Use insect-proof netting and resistant/tolerant varieties when available.\n\n"
-                        + "Chemical options (vector control only — FPA-registered products sold in the Philippines, tomato + whitefly on the label):\n"
-                        + "• Neonicotinoid or IGR products labeled for whitefly on tomato (e.g. imidacloprid or thiamethoxam formulations available locally); use sparingly and rotate IRAC groups because whitefly resistance is common.\n"
-                        + "• Agrimek 1.8 EC (abamectin) only if whitefly is listed on the current Philippine tomato label.\n\n"
-                        + "How to apply an approved insecticide:\n"
-                        + "1) Mix at the dosage and water volume on the product label.\n"
-                        + "2) Spray leaf undersides thoroughly if the label directs foliar coverage.\n"
-                        + "3) Follow the label interval, maximum sprays, and pre-harvest interval (PHI).\n"
-                        + "4) Rotate modes of action; do not rely on one neonics product alone.",
+                        + "1) Check leaf undersides for whitefly adults and nymphs; place yellow sticky traps.\n"
+                        + "2) Remove and destroy plants confirmed to have TYLCV (virus stays even if whiteflies drop).\n"
+                        + "3) Protect seedlings with insect-proof netting; use reflective mulch and resistant/tolerant varieties when available.\n"
+                        + "4) For vector control only: imidacloprid or thiamethoxam formulations labeled for whitefly on tomato — use sparingly and rotate IRAC groups.\n"
+                        + "5) Agrimek 1.8 EC (abamectin) only if whitefly is listed on the current Philippine tomato label; mix and spray undersides at the label rate.\n\n"
+                        + "Chemical options (vector control only — FPA-registered; tomato + whitefly on the label):\n"
+                        + "• Imidacloprid / thiamethoxam (or other labeled whitefly products); rotate IRAC groups; resistance and pollinator risk apply.\n"
+                        + "• Agrimek 1.8 EC (abamectin) only if whitefly is a listed tomato target.\n"
+                        + "• Match 050 EC and Proclaim Opti are not primary whitefly treatments.",
                 "Virus (spread by whitefly)",
                 "• Young leaves curl upward or inward\n" +
                         "• Leaf distortion, crinkling, or leathery texture\n" +
@@ -85,18 +83,17 @@ public class DiseaseData {
                         "• Remove infected debris and practice crop rotation\n" +
                         "• Disinfect tools and maintain good plant spacing\n" +
                         "• Use resistant varieties where available",
-                "No product cures existing bacterial-spot lesions. Focus on sanitation and suppressing further spread.\n\n"
-                        + "Chemical options (bactericide — FPA-registered products available in the Philippines):\n"
-                        + "• Copper hydroxide, copper oxychloride, or other FPA-registered copper bactericides that list bacterial spot on tomato.\n"
-                        + "• Where copper-tolerant strains are a concern, pair copper with mancozeb only if both are labeled for that use.\n"
-                        + "• Do not use fungicides or caterpillar insecticides for bacterial spot.\n\n"
-                        + "How to apply:\n"
-                        + "1) Remove severely infected leaves only when foliage is dry.\n"
-                        + "2) Wash hands/tools after handling infected plants before touching healthy plants.\n"
-                        + "3) Choose a copper product that lists bacterial spot on tomato.\n"
-                        + "4) Mix exactly at the label rate — do not increase concentration.\n"
-                        + "5) Spray leaves evenly, including undersides if the label says so; avoid strong wind.\n"
-                        + "6) Keep foliage as dry as practical with irrigation management.\n\n"
+                "No product cures existing bacterial-spot lesions. Focus on sanitation and suppressing further spread. "
+                        + "Amistar, Score, Ridomil, Proclaim, Match, and Agrimek are not treatments for bacterial spot.\n\n"
+                        + "What to do:\n"
+                        + "1) Remove severely infected leaves only when foliage is dry; wash hands/tools before touching healthy plants.\n"
+                        + "2) Use copper hydroxide, copper oxychloride, or another FPA-registered copper bactericide that lists bacterial spot on tomato.\n"
+                        + "3) Where copper-tolerant strains are a concern, pair copper with mancozeb only if both are labeled for that use.\n"
+                        + "4) Mix exactly at the label rate — do not increase concentration; spray leaves evenly (undersides if directed).\n"
+                        + "5) Keep foliage as dry as practical; avoid strong wind when spraying.\n\n"
+                        + "Chemical options (bactericide — FPA-registered):\n"
+                        + "• Copper hydroxide, copper oxychloride, or other labeled copper bactericides.\n"
+                        + "• Copper + mancozeb only when both products allow that use.\n\n"
                         + "Copper helps prevent/suppress spread but will not eliminate badly infected leaves.",
                 "Bacteria",
                 "Small water-soaked spots that become dark brown or black, often with yellow halos; leaf yellowing and drop; raised, scabby, or cracked fruit lesions.",
@@ -112,15 +109,15 @@ public class DiseaseData {
                         "• Remove infected leaves and crop debris\n" +
                         "• Use resistant varieties where available",
                 "Humidity and airflow control are the main treatment. Fungicides protect healthy tissue but do not restore already infected leaves.\n\n"
-                        + "Chemical options (fungicide — FPA-registered, tomato + leaf mold on the Philippine label):\n"
-                        + "• Chlorothalonil or mancozeb protectants when the current local tomato label lists leaf mold.\n"
-                        + "• Other FPA-registered fungicides only when leaf mold is explicitly listed for tomato.\n\n"
-                        + "How to apply:\n"
+                        + "What to do:\n"
                         + "1) Remove infected leaves and space plants for airflow.\n"
-                        + "2) Reduce humidity and avoid wetting foliage.\n"
-                        + "3) Choose a registered fungicide that lists leaf mold on tomato.\n"
-                        + "4) Mix at the stated label rate and apply evenly on foliage.\n"
-                        + "5) Repeat only at the label spray interval; clean protected houses if used.\n\n"
+                        + "2) Reduce humidity and avoid wetting foliage during irrigation.\n"
+                        + "3) Use chlorothalonil or mancozeb only when the current Philippine tomato label lists leaf mold.\n"
+                        + "4) Mix at the label rate, spray foliage evenly, and repeat only at the label interval.\n"
+                        + "5) Do not assume Amistar or Score control leaf mold unless leaf mold is explicitly listed on their tomato labels.\n\n"
+                        + "Chemical options (fungicide — FPA-registered, tomato + leaf mold on the label):\n"
+                        + "• Chlorothalonil or mancozeb protectants when listed for tomato leaf mold.\n"
+                        + "• Other FPA-registered fungicides only when leaf mold is explicitly listed for tomato.\n\n"
                         + "Always follow the product label for dose, PHI, and protective gear.",
                 "Fungus",
                 "Pale yellow spots on the upper leaf surface with olive-green to brown fungal growth on the underside; severely affected leaves may yellow, dry, and drop.",
@@ -133,10 +130,15 @@ public class DiseaseData {
                         "• Reduce dust and maintain adequate irrigation\n" +
                         "• Conserve predatory mites and other beneficial insects\n" +
                         "• Remove heavily infested leaves",
-                "Spray the leaf undersides with a strong stream of water to knock mites down. Insecticidal soap "
-                        + "or neem/horticultural oil works with thorough underside coverage, repeated as the label "
-                        + "directs. For heavy infestations use a miticide registered for tomato and rotate modes of "
-                        + "action. Avoid broad-spectrum insecticides, which kill predatory mites and can make outbreaks worse.",
+                "What to do:\n"
+                        + "1) Spray leaf undersides with a strong water stream; remove heavily webbed leaves.\n"
+                        + "2) For light infestations use insecticidal soap or neem/horticultural oil with thorough underside coverage as labeled.\n"
+                        + "3) For heavy infestations: Agrimek 1.8 EC (abamectin, IRAC 6) only if mites/tomato are listed on the current Philippine label — mix and spray undersides at the label rate.\n"
+                        + "4) Rotate IRAC groups; avoid broad-spectrum insecticides that kill predatory mites.\n"
+                        + "5) Follow spray interval, maximum applications, and pre-harvest interval on the label.\n\n"
+                        + "Chemical options (miticide/insecticide — FPA-registered; tomato + mites on the label):\n"
+                        + "• Agrimek 1.8 EC (abamectin) when mites are a listed tomato target.\n"
+                        + "• Other FPA-registered miticides sold locally, with IRAC rotation.",
                 "Mite",
                 "Fine stippling, yellowing or bronzing, webbing under leaves, leaf curling, and premature leaf drop.",
                 "Tetranychus urticae → very small mites found mostly on leaf undersides, favored by heat and dry conditions."
@@ -149,8 +151,14 @@ public class DiseaseData {
                         "• Wash hands and disinfect tools frequently\n" +
                         "• Remove infected plants and crop debris\n" +
                         "• Wash hands with soap after handling tobacco and before touching plants; disinfect tools with a bleach solution",
-                "There is no cure for an infected plant. Remove and destroy infected plants (do not compost "
-                        + "them), then disinfect tools and wash hands. Plant resistant varieties in the next crop.",
+                "There is no cure for an infected plant. Match, Agrimek, Proclaim, Amistar, Score, and Ridomil "
+                        + "do not treat mosaic virus.\n\n"
+                        + "What to do:\n"
+                        + "1) Identify and remove infected plants; dispose of them properly (do not compost).\n"
+                        + "2) Wash hands with soap; avoid handling tobacco before touching plants.\n"
+                        + "3) Disinfect tools with a suitable disinfectant (e.g. 10% household bleach or trisodium phosphate at label/extension rates).\n"
+                        + "4) Use certified disease-free seed and resistant varieties in the next planting.\n"
+                        + "5) Avoid touching healthy plants after handling infected ones.",
                 "Virus",
                 "Mottled light and dark green leaves, leaf distortion, stunting, uneven fruit ripening, and reduced fruit quality.",
                 "Tomato mosaic virus → stable virus spread mechanically through sap, seed, tools, and handling."
@@ -166,17 +174,16 @@ public class DiseaseData {
                         "• Apply mulch to reduce soil splash\n" +
                         "• Start protectant sprays at first symptoms or when weather favors disease",
                 "Remove infected lower leaves, clean fallen debris, and keep foliage as dry as practical.\n\n"
-                        + "Chemical options (fungicide — FPA-registered products sold in the Philippines; tomato + early blight on the label):\n"
+                        + "What to do:\n"
+                        + "1) Confirm early blight risk (rain, long leaf wetness) and remove severely blighted leaves and fallen debris.\n"
+                        + "2) Start with a protectant fungicide (chlorothalonil or mancozeb) when labeled for tomato early blight.\n"
+                        + "3) If the Philippine tomato label lists early blight: Amistar 25 SC (azoxystrobin, FRAC 11) or Score 250 EC (difenoconazole, FRAC 3) — mix and spray at the label rate.\n"
+                        + "4) Rotate FRAC groups; do not spray Group 11 or Group 3 back-to-back without a resistance plan.\n"
+                        + "5) Repeat only at the label interval; respect maximum applications and pre-harvest interval.\n\n"
+                        + "Chemical options (fungicide — FPA-registered; tomato + early blight on the label):\n"
                         + "• Protectants first: chlorothalonil or mancozeb (and copper where labeled).\n"
                         + "• Amistar 25 SC (azoxystrobin, FRAC 11) when early blight is listed on the local tomato label.\n"
-                        + "• Score 250 EC (difenoconazole, FRAC 3) when early blight is listed on the local tomato label.\n"
-                        + "• Rotate FRAC groups. Do not repeat Group 11 or Group 3 without a resistance plan.\n\n"
-                        + "How to apply:\n"
-                        + "1) Confirm early blight risk (rain, long leaf wetness) and remove severely blighted leaves.\n"
-                        + "2) Choose an FPA-registered product labeled for tomato early blight.\n"
-                        + "3) Mix exactly as that product's Philippine label states.\n"
-                        + "4) Spray leaves and protected plant parts evenly for full coverage.\n"
-                        + "5) Repeat only at the label interval and respect the maximum number of applications and PHI.\n\n"
+                        + "• Score 250 EC (difenoconazole, FRAC 3) when early blight is listed on the local tomato label.\n\n"
                         + "Fungicides slow spread best when started at first spots and combined with sanitation, mulching, and rotation.",
                 "Fungus",
                 "Leaves: Small dark spots with concentric rings → yellowing → premature drop.\n" +
@@ -194,15 +201,15 @@ public class DiseaseData {
                         "• Harvest ripe fruit promptly and observe each product's PHI\n" +
                         "• Practice crop rotation and remove debris",
                 "Fungicides protect healthy fruit better than they treat fruit that is already rotting. Existing sunken lesions will not heal.\n\n"
-                        + "Chemical options (fungicide — FPA-registered products available in the Philippines):\n"
-                        + "• Preventive protectants with chlorothalonil or mancozeb when labeled for tomato anthracnose.\n"
+                        + "What to do:\n"
+                        + "1) Inspect fruits; remove severely infected and fallen fruit; keep fruit off the soil with mulch.\n"
+                        + "2) Use a preventive protectant (chlorothalonil or mancozeb) when labeled for tomato anthracnose.\n"
+                        + "3) Amistar 25 SC or Score 250 EC only when anthracnose is listed on the current Philippine tomato label — mix and apply at the label rate.\n"
+                        + "4) Cover foliage/fruit evenly if the label directs foliar use; respect PHI on ripening fruit.\n"
+                        + "5) Repeat only at the label spray interval.\n\n"
+                        + "Chemical options (fungicide — FPA-registered):\n"
+                        + "• Chlorothalonil or mancozeb protectants when labeled for tomato anthracnose.\n"
                         + "• Amistar 25 SC (azoxystrobin) or Score 250 EC (difenoconazole) only when anthracnose is on the current Philippine tomato label.\n\n"
-                        + "How to apply:\n"
-                        + "1) Inspect fruits; remove severely infected and fallen fruit; clean debris.\n"
-                        + "2) Choose a fungicide that lists anthracnose on its tomato label.\n"
-                        + "3) Mix with water at the dosage stated on that label.\n"
-                        + "4) Apply as a foliar/fruit spray if the label states foliar use; cover protected parts evenly.\n"
-                        + "5) Repeat only at the label spray interval; respect pre-harvest interval on ripening fruit.\n\n"
                         + "Sanitation, mulching, and prompt harvest remain essential controls.",
                 "Fungus",
                 "Fruits: Small, sunken, dark lesions that may enlarge; salmon-colored spore masses may appear under wet conditions.\n" +
@@ -236,11 +243,17 @@ public class DiseaseData {
                         "• Remove and destroy infected plants and volunteer tomato or potato plants\n" +
                         "• Begin a protectant fungicide program before favorable disease weather or at the first sign, following the label",
                 "Late blight can spread very rapidly under favorable conditions. Fungicides protect healthy tissue but do not cure infected plants, so act early.\n\n"
-                        + "Chemical options (FPA-registered products sold in the Philippines; tomato + late blight on the label):\n"
+                        + "What to do:\n"
+                        + "1) Inspect plants for early late-blight spots and remove severely infected parts when foliage is dry.\n"
+                        + "2) Begin protectant sprays (chlorothalonil or mancozeb) when weather favors disease or at first symptoms.\n"
+                        + "3) For labeled tomato late blight, Ridomil Gold MZ 68 WG (metalaxyl-M + mancozeb): mix 100 g product per 16 L water as on the Philippine label; spray foliage evenly.\n"
+                        + "4) Repeat Ridomil only at the label interval (often about 7–10 days) and do not exceed the label maximum (commonly 3 applications).\n"
+                        + "5) Rotate to a different FRAC group after Ridomil; metalaxyl resistance is widespread — never use it alone as a late rescue spray.\n\n"
+                        + "Chemical options (FPA-registered; tomato + late blight on the label):\n"
                         + "• Protectants: chlorothalonil or mancozeb.\n"
-                        + "• Metalaxyl + mancozeb formulations (e.g. Ridomil Gold MZ-type products) only when late blight is listed and local resistance risk is considered.\n"
-                        + "• Rotate FRAC groups; metalaxyl resistance is a known concern.\n\n"
-                        + "Remove severely infected plants, avoid working in wet foliage, and notify neighboring growers or the local agriculture office promptly.",
+                        + "• Ridomil Gold MZ 68 WG (metalaxyl-M + mancozeb, FRAC 4 + M03) — 100 g / 16 L water when late blight is listed; confirm dose, PHI, and schedule on the current label.\n"
+                        + "• Amistar 25 SC (azoxystrobin) only if late blight is listed on the current Philippine tomato label; rotate FRAC groups (Group 11 resistance risk).\n\n"
+                        + "Avoid overhead irrigation, keep drainage good, and notify neighboring growers or the local agriculture office promptly.",
                 "Oomycete (fungus-like)",
                 "Leaves: Large, irregular, water-soaked lesions that become dark brown or black; white mold-like growth may appear on the leaf underside.\n" +
                         "Stems: Dark brown to black lesions that may girdle stems.\n" +
@@ -326,19 +339,16 @@ public class DiseaseData {
                         "• Hand-pick larvae and egg masses when practical\n" +
                         "• Use netting or biological controls where practical",
                 "Once larvae are inside fruit, most sprays cannot reach them — act early.\n\n"
-                        + "Organic / biological:\n"
-                        + "• Hand-pick larvae and remove damaged fruit.\n"
-                        + "• Bacillus thuringiensis (Bt) on young larvae to foliage, flowers, and fruit as labeled.\n\n"
-                        + "Chemical options (insecticide — FPA-registered in the Philippines; tomato + target caterpillar on the label):\n"
-                        + "• Proclaim Opti 5 WG (emamectin benzoate, IRAC 6) for susceptible caterpillar pests.\n"
-                        + "• Match 050 EC (lufenuron, IGR) when the target larva is listed.\n"
-                        + "• Other FPA-registered caterpillar insecticides sold locally, with IRAC rotation.\n\n"
-                        + "How to apply:\n"
-                        + "1) Scout and remove damaged fruit/larvae first.\n"
-                        + "2) Mix the chosen product at the label rate and water volume.\n"
-                        + "3) Cover foliage, flowers, and fruit as the label directs.\n"
-                        + "4) Follow spray interval, maximum applications, and pre-harvest interval.\n"
-                        + "5) Rotate modes of action; do not use the same IRAC group repeatedly.",
+                        + "What to do:\n"
+                        + "1) Scout and hand-pick larvae; remove damaged fruit and egg masses.\n"
+                        + "2) For young larvae: Bt (Bacillus thuringiensis) on foliage, flowers, and fruit as labeled.\n"
+                        + "3) Proclaim Opti 5 WG (emamectin benzoate, IRAC 6) when the target caterpillar is listed on the tomato label — mix at the label rate.\n"
+                        + "4) Match 050 EC (lufenuron, IRAC 15 IGR) when the target larva is listed — follow label dose and PHI.\n"
+                        + "5) Cover foliage/flowers/fruit as directed; rotate IRAC groups; do not repeat the same group.\n\n"
+                        + "Chemical options (insecticide — FPA-registered; tomato + caterpillar on the label):\n"
+                        + "• Proclaim Opti 5 WG (emamectin benzoate, IRAC 6).\n"
+                        + "• Match 050 EC (lufenuron, IRAC 15).\n"
+                        + "• Other FPA-registered caterpillar insecticides sold locally, with IRAC rotation.",
                 "Caterpillar",
                 "Small entry holes, frass near the opening, internal feeding tunnels, and rotting fruit.",
                 "Fruit-boring caterpillar → Moth larva that feeds inside tomato fruit and may leave dark droppings near entry holes."
@@ -362,6 +372,58 @@ public class DiseaseData {
                 "Lady beetle → most are helpful aphid predators; Epilachna species chew tomato leaves and should be controlled by hand-picking first."
         ));
 
+        // Scan-only lady beetle states (not listed in the information guide).
+        diseaseMap.put("Lady Beetle (Species Unconfirmed)", new DiseaseInfo(
+                "The model sees a lady beetle, but cannot tell predatory species from leaf-feeding Epilachna ('peste ng talong'). Check the leaves and the check card before you spray.",
+                "Species unconfirmed. Predatory lady beetles eat aphids; Epilachna beetles chew tomato leaves.",
+                "• Do not spray yet\n" +
+                        "• Check nearby leaves for chewing damage or intact foliage\n" +
+                        "• Use the Yes / No / Not sure check on the results screen",
+                "Do not spray yet. Check the leaves and the check card.",
+                "Insect",
+                "• A spotted beetle was detected on or near the plant\n" +
+                        "• Species (beneficial vs Epilachna) is not confirmed by the model",
+                "Lady beetle → species unconfirmed; observe leaves before any insecticide."
+        ));
+
+        diseaseMap.put("Lady Beetle (Likely Beneficial)", new DiseaseInfo(
+                "Based on your observation (no chewing damage nearby), this is likely a predatory lady beetle that eats aphids and other soft-bodied pests.",
+                "Likely a beneficial predator (user observation). The model cannot confirm species.",
+                "• Leave the beetle on the plant\n" +
+                        "• Avoid broad-spectrum insecticides that kill natural enemies\n" +
+                        "• Continue routine scouting for aphids and other pests",
+                "Leave it. It may protect your plants from aphids.",
+                "Insect",
+                "• Smooth, shiny, round spotted beetle\n" +
+                        "• Often near aphid colonies\n" +
+                        "• Leaves look undamaged\n" +
+                        "• Larvae may look like tiny alligators",
+                "Lady beetle → likely beneficial predator; leave it alone."
+        ));
+
+        diseaseMap.put("Lady Beetle (Likely Pest, Epilachna)", new DiseaseInfo(
+                "Based on your observation (chewing damage on nearby leaves), this is likely a leaf-feeding Epilachna beetle ('peste ng talong'). Hand-pick first; spray only if damage continues.",
+                "Likely Epilachna / leaf-feeding lady beetle (user observation). The model cannot confirm species.",
+                "• Hand-pick adults, larvae and egg clusters early in the morning\n" +
+                        "• Destroy egg clusters on leaf undersides\n" +
+                        "• Monitor for new damage\n" +
+                        "• Use a registered insecticide only if damage continues\n" +
+                        "• Do not spray if nearby beetles may be beneficial predators",
+                "1) Hand-pick adults, larvae and egg clusters early in the morning.\n"
+                        + "2) Check leaf undersides and remove any egg clusters you find.\n"
+                        + "3) Monitor the same plants for new chewing damage over the next few days.\n\n"
+                        + "If damage continues after hand-picking: use only an FPA-registered insecticide that lists "
+                        + "Epilachna / leaf-feeding lady beetle (or the local 'peste ng talong' target) on tomato. "
+                        + "Proclaim Opti and Match 050 are caterpillar products — use them only if that beetle is "
+                        + "listed on the current label. Follow dose, PHI, and IRAC rotation. Never spray predatory "
+                        + "lady beetles that are protecting aphids.",
+                "Insect",
+                "• Dull, hairy, yellow-orange beetle with many spots\n" +
+                        "• Leaves skeletonized, lacy, or full of holes\n" +
+                        "• Spiny yellow larvae clustered under leaves",
+                "Lady beetle → likely leaf-feeding Epilachna; hand-pick first."
+        ));
+
         diseaseMap.put("Whiteflies (Bemisia tabaci)", new DiseaseInfo(
                 "Tiny white sap-sucking insects that cluster on the underside of tomato leaves. Heavy feeding weakens plants and they spread tomato leaf curl virus (TLCV/TYLCV), a major problem in Philippine tomato farms.",
                 "Bemisia tabaci (silverleaf/whitefly). Populations explode in hot, dry weather and on weedy or crowded plantings.",
@@ -370,18 +432,16 @@ public class DiseaseData {
                         "• Remove heavily infested and virus-infected plants\n" +
                         "• Avoid planting near infested tomato, eggplant, or tobacco\n" +
                         "• Manage weeds that host whiteflies",
-                "Organic / cultural first:\n"
-                        + "• Yellow sticky traps; insect-proof nets on seedlings; reflective mulch.\n"
-                        + "• Insecticidal soap or neem/horticultural oil on leaf undersides for light infestations.\n"
-                        + "• Remove virus-infected plants early — insecticides cannot reverse virus damage.\n\n"
-                        + "Chemical options (insecticide — FPA-registered products sold in the Philippines; tomato + whitefly on the label):\n"
-                        + "• Local whitefly products such as imidacloprid or thiamethoxam formulations when labeled for tomato; use sparingly and rotate IRAC groups.\n"
-                        + "• Agrimek 1.8 EC (abamectin) only if whitefly is a listed tomato target.\n\n"
-                        + "How to apply:\n"
-                        + "1) Confirm whiteflies on leaf undersides.\n"
-                        + "2) Mix at the label dosage and spray undersides if directed.\n"
-                        + "3) Follow interval, maximum sprays, and PHI.\n"
-                        + "4) Rotate IRAC groups; avoid repeated neonics alone.",
+                "What to do:\n"
+                        + "1) Confirm whiteflies on leaf undersides; set yellow sticky traps; use nets/reflective mulch on seedlings.\n"
+                        + "2) For light infestations: insecticidal soap or neem/horticultural oil on undersides as labeled.\n"
+                        + "3) Remove virus-infected plants early — insecticides cannot reverse virus damage.\n"
+                        + "4) Imidacloprid or thiamethoxam formulations labeled for whitefly on tomato — use sparingly and rotate IRAC groups.\n"
+                        + "5) Agrimek 1.8 EC (abamectin) only if whitefly is a listed tomato target; mix and spray undersides at the label rate.\n\n"
+                        + "Chemical options (insecticide — FPA-registered; tomato + whitefly on the label):\n"
+                        + "• Imidacloprid / thiamethoxam (or other labeled whitefly products); rotate IRAC groups.\n"
+                        + "• Agrimek 1.8 EC (abamectin) only if whitefly is a listed tomato target.\n"
+                        + "• Proclaim Opti and Match 050 are for caterpillars, not primary whitefly control.",
                 "Insect",
                 "• Clouds of tiny white insects when leaves are shaken\n" +
                         "• Sticky honeydew and sooty mold on leaves\n" +
@@ -396,9 +456,16 @@ public class DiseaseData {
                         "• Conserve lady beetles, hoverflies, and lacewings\n" +
                         "• Remove heavily infested shoots and nearby weeds\n" +
                         "• Avoid excess nitrogen that produces very soft growth",
-                "Wash colonies off with a strong water spray, or use insecticidal soap or neem oil with good "
-                        + "coverage. Conserve lady beetles, hoverflies and lacewings. Use a registered insecticide only "
-                        + "if colonies keep returning, and avoid broad-spectrum products that remove natural enemies.",
+                "What to do:\n"
+                        + "1) Wash colonies off with a strong water spray; remove heavily infested shoots.\n"
+                        + "2) Use insecticidal soap or neem oil with good coverage; conserve lady beetles, hoverflies, and lacewings.\n"
+                        + "3) If colonies keep returning, use an FPA-registered insecticide labeled for aphids on tomato — follow the label dose and PHI.\n"
+                        + "4) Avoid broad-spectrum sprays that kill natural enemies; rotate IRAC groups if you spray more than once.\n"
+                        + "5) Do not use Proclaim Opti or Match 050 as aphid products unless aphids are listed on that label.\n\n"
+                        + "Chemical options (insecticide — FPA-registered; tomato + aphids on the label):\n"
+                        + "• Insecticidal soap / neem first for light colonies.\n"
+                        + "• Local FPA-registered aphid products labeled for tomato; rotate IRAC groups.\n"
+                        + "• Agrimek 1.8 EC only if aphids (or the listed soft-bodied target) appear on the current tomato label.",
                 "Insect",
                 "• Clusters of small green, yellow, or black insects on tender parts\n" +
                         "• Curled, sticky, or yellowing young leaves\n" +
@@ -413,9 +480,15 @@ public class DiseaseData {
                         "• Keep the plot and nearby weeds clean\n" +
                         "• Water and mulch to help plants outgrow early damage\n" +
                         "• Scout early in the morning when beetles are less active",
-                "Protect seedlings and young transplants with netting or row covers. Keep weeds down. If "
-                        + "feeding is heavy on young plants, a registered insecticide can be used on seedlings. "
-                        + "Established plants usually tolerate light damage.",
+                "What to do:\n"
+                        + "1) Protect seedlings and young transplants with netting or row covers; keep weeds down.\n"
+                        + "2) Water and mulch so plants outgrow early shot-hole damage.\n"
+                        + "3) If feeding is heavy on young plants, use an FPA-registered insecticide labeled for flea beetles on tomato/seedlings at the label rate.\n"
+                        + "4) Scout early morning; established plants usually tolerate light damage — avoid unnecessary sprays.\n"
+                        + "5) Rotate IRAC groups if repeated sprays are needed; follow PHI.\n\n"
+                        + "Chemical options (insecticide — FPA-registered; tomato/seedling + flea beetle on the label):\n"
+                        + "• Local labeled flea-beetle products for seedlings when damage is severe.\n"
+                        + "• Proclaim Opti / Match 050 are caterpillar products — use only if flea beetle is listed on that label.",
                 "Insect",
                 "• Numerous small round 'shot-hole' feeding marks on leaves\n" +
                         "• Tiny dark beetles that jump when the plant is touched\n" +
@@ -430,9 +503,15 @@ public class DiseaseData {
                         "• Avoid spraying that kills beneficial parasites\n" +
                         "• Do not plant next to recently infested plots\n" +
                         "• Keep plants vigorous with balanced fertilizer and water",
-                "Remove and destroy badly mined leaves. Protect parasitic wasps that naturally control miners, "
-                        + "so avoid broad-spectrum sprays. If damage continues, use a registered insecticide that "
-                        + "reaches larvae inside the leaf, rotate products, and observe the pre-harvest interval.",
+                "What to do:\n"
+                        + "1) Remove and destroy badly mined leaves while larvae are still inside.\n"
+                        + "2) Protect parasitic wasps — avoid unnecessary broad-spectrum sprays.\n"
+                        + "3) If mining continues: Agrimek 1.8 EC (abamectin) only if leaf miner is listed on the current Philippine tomato label — mix and apply at the label rate.\n"
+                        + "4) Use other FPA-registered leaf-miner products that reach larvae in the leaf when Agrimek is not labeled for this use.\n"
+                        + "5) Rotate IRAC groups and observe the pre-harvest interval.\n\n"
+                        + "Chemical options (insecticide — FPA-registered; tomato + leaf miner on the label):\n"
+                        + "• Agrimek 1.8 EC (abamectin, IRAC 6) when leaf miner is a listed tomato target.\n"
+                        + "• Other translaminar/systemic products labeled for tomato leaf miner, with IRAC rotation.",
                 "Insect",
                 "• Serpentine white or silvery trails on leaves\n" +
                         "• Mines later turn brown and leaves may dry\n" +
@@ -447,7 +526,16 @@ public class DiseaseData {
                         "• Collect and destroy fallen and infested fruit daily\n" +
                         "• Use protein bait or lure traps around the field\n" +
                         "• Harvest promptly; do not leave ripe fruit on the plant",
-                "Maggots inside fruit cannot be treated effectively. Remove and destroy infested fruit by deep burial or sealing it in a bag. Protect remaining fruit with bagging and traps using protein bait or lures. Use bait sprays only when the product is FPA-registered for the intended use and follow the label exactly.",
+                "Maggots inside fruit cannot be treated effectively with foliar caterpillar sprays.\n\n"
+                        + "What to do:\n"
+                        + "1) Collect and destroy fallen and infested fruit daily (deep burial or sealed bag).\n"
+                        + "2) Bag young fruits with paper or fine mesh where practical.\n"
+                        + "3) Set protein-bait or lure traps around the field; harvest promptly.\n"
+                        + "4) Use protein bait sprays only when the product is FPA-registered for the intended fruit-fly use — follow the label exactly.\n"
+                        + "5) Do not expect Proclaim Opti, Match 050, Agrimek, Amistar, Score, or Ridomil to kill maggots already inside fruit.\n\n"
+                        + "Chemical options:\n"
+                        + "• FPA-registered protein bait / lure products for melon fly or fruit fly as labeled.\n"
+                        + "• Foliar fungicides and caterpillar insecticides are the wrong tool for maggots inside fruit.",
                 "Insect",
                 "Tiny puncture marks or soft spots on fruit; fruit that yellows, rots, or drops early; white maggots in the flesh when fruit is cut.",
                 "Melon fly → Fruit fly that lays eggs in tomato fruit; larvae feed inside and spoil the harvest."
@@ -460,19 +548,16 @@ public class DiseaseData {
                         "• Hand-pick larvae and egg masses in the morning\n" +
                         "• Remove damaged fruit so larvae cannot finish development\n" +
                         "• Encourage birds and beneficial wasps; avoid blanket spraying",
-                "Organic / biological first:\n"
-                        + "• Hand-pick larvae and egg masses in the morning.\n"
-                        + "• Bt (Bacillus thuringiensis) on young caterpillars to foliage, flowers, and fruit as labeled.\n\n"
-                        + "Chemical options (insecticide — FPA-registered in the Philippines; tomato + target caterpillar on the label):\n"
-                        + "• Proclaim Opti 5 WG (emamectin benzoate, IRAC 6) for susceptible caterpillars.\n"
-                        + "• Match 050 EC (lufenuron, IGR) when the target larva is listed.\n"
-                        + "• Other FPA-registered caterpillar products sold locally, with IRAC rotation.\n\n"
-                        + "How to apply:\n"
-                        + "1) Scout and remove larvae/damaged fruit before spraying.\n"
-                        + "2) Mix at the exact label rate.\n"
-                        + "3) Cover foliage, flowers, and fruit as directed.\n"
-                        + "4) Follow interval, max applications, and PHI.\n"
-                        + "5) Rotate IRAC groups; older larvae and borers inside fruit are harder to control.",
+                "What to do:\n"
+                        + "1) Scout and hand-pick larvae and egg masses in the morning; remove damaged fruit.\n"
+                        + "2) For young caterpillars: Bt (Bacillus thuringiensis) on foliage, flowers, and fruit as labeled.\n"
+                        + "3) Proclaim Opti 5 WG (emamectin benzoate, IRAC 6) when the target caterpillar is listed — mix at the label rate.\n"
+                        + "4) Match 050 EC (lufenuron, IRAC 15) when the target larva is listed — follow dose, interval, and PHI.\n"
+                        + "5) Cover foliage/flowers/fruit as directed; rotate IRAC groups; older larvae and borers inside fruit are harder to control.\n\n"
+                        + "Chemical options (insecticide — FPA-registered; tomato + caterpillar on the label):\n"
+                        + "• Proclaim Opti 5 WG (emamectin benzoate, IRAC 6).\n"
+                        + "• Match 050 EC (lufenuron, IRAC 15).\n"
+                        + "• Other FPA-registered caterpillar products sold locally, with IRAC rotation.",
                 "Insect",
                 "• Chewed leaves, missing growing tips, or holes in fruit\n" +
                         "• Dark droppings (frass) on leaves or near fruit openings\n" +
@@ -484,9 +569,13 @@ public class DiseaseData {
     public static String findFullName(String name) {
         if (name == null) return null;
         String n = name.trim().toLowerCase();
+        // Exact key match first so "Lady Beetle" does not resolve to a scan-state title.
+        for (String key : diseaseMap.keySet()) {
+            if (key.toLowerCase().equals(n)) return key;
+        }
         for (String key : diseaseMap.keySet()) {
             String k = key.toLowerCase();
-            if (k.equals(n) || k.startsWith(n + " (")) return key;
+            if (k.startsWith(n + " (")) return key;
         }
         return null;
     }

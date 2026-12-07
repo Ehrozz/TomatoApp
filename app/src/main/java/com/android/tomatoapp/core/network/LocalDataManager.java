@@ -746,6 +746,52 @@ public class LocalDataManager {
         return saveDetectionActionsNow(actions);
     }
 
+    /**
+     * Removes open follow-up tasks for a detection (pending / awaiting_treatment).
+     * Completed rows stay. Deletes syncAction rows and Firebase nodes at
+     * users/{uid}/detectionActions/{programId}/{actionId} via removeValue
+     * (queued DELETE cannot resolve the path once the Room row is gone).
+     */
+    public void deleteOpenActionsForDetection(String userId, String programId, String detectionId) {
+        if (TextUtils.isEmpty(userId) || TextUtils.isEmpty(programId) || TextUtils.isEmpty(detectionId)) {
+            return;
+        }
+        executorService.execute(() -> {
+            try {
+                String detectionKey = DetectionActionGenerator.toDetectionKey(detectionId);
+                List<DetectionActionEntity> open = database.detectionActionDao()
+                        .getOpenByDetection(userId, programId, detectionKey);
+                if (open == null || open.isEmpty()) {
+                    // Also try the raw id in case an older path stored it unsanitized.
+                    open = database.detectionActionDao()
+                            .getOpenByDetection(userId, programId, detectionId);
+                }
+                if (open == null || open.isEmpty()) return;
+
+                DatabaseReference root = FirebaseDatabase.getInstance()
+                        .getReference("users")
+                        .child(userId)
+                        .child("detectionActions")
+                        .child(programId);
+
+                for (DetectionActionEntity action : open) {
+                    if (action == null || action.id == null) continue;
+                    try {
+                        root.child(action.id).removeValue();
+                    } catch (Exception e) {
+                        Log.w(TAG, "Firebase remove failed for detection action " + action.id, e);
+                    }
+                    database.syncActionDao().deleteForEntity(action.id, "detection_action");
+                    database.detectionActionDao().deleteById(action.id);
+                }
+                Log.d(TAG, "Deleted " + open.size()
+                        + " open detection actions for detection " + detectionKey);
+            } catch (Exception e) {
+                Log.e(TAG, "Error deleting open detection actions", e);
+            }
+        });
+    }
+
     private int saveDetectionActionsNow(List<DetectionActionEntity> actions) {
         int saved = 0;
         try {

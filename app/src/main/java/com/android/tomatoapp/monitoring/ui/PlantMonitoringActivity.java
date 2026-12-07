@@ -5,6 +5,7 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.net.Uri;
 import android.os.Bundle;
+import android.text.TextUtils;
 import android.view.View;
 import android.widget.ImageView;
 import android.widget.TextView;
@@ -22,17 +23,26 @@ import com.google.firebase.auth.FirebaseUser;
 
 import java.io.File;
 import java.io.InputStream;
+import java.util.Map;
 import java.util.UUID;
 
 import com.android.tomatoapp.R;
+import com.android.tomatoapp.common.utils.AppClock;
 import com.android.tomatoapp.common.utils.ReferenceImageProvider;
+import com.android.tomatoapp.core.database.AppDatabase;
 import com.android.tomatoapp.core.network.LocalDataManager;
 import com.android.tomatoapp.core.ui.BaseBottomNavActivity;
+import com.android.tomatoapp.detection.DetectionFollowUpPrompt;
+import com.android.tomatoapp.detection.ScanTypeAvailability;
+import com.android.tomatoapp.detection.data.DetectionHistoryManager;
 import com.android.tomatoapp.detection.ui.CameraInterface;
 import com.android.tomatoapp.detection.ui.DetectionTypeDialog;
 import com.android.tomatoapp.detection.ui.SimpleCaptureActivity;
 import com.android.tomatoapp.monitoring.data.PlantMonitoringEntity;
 import com.android.tomatoapp.monitoring.data.PlantMonitoringRepository;
+import com.android.tomatoapp.workprogram.data.WorkProgramEntity;
+
+import org.json.JSONObject;
 
 public class PlantMonitoringActivity extends BaseBottomNavActivity {
 
@@ -45,6 +55,7 @@ public class PlantMonitoringActivity extends BaseBottomNavActivity {
     private TextView referencePhaseLabel;
     private TextView referenceDescription;
     private MaterialButton btnScan;
+    private MaterialButton btnAddScanTasks;
     private MaterialButton btnDeleteImage;
     private TextInputEditText inputNotes;
     private ImageView capturedImageView; // Keep as reference to referenceImage for logic consistency
@@ -60,6 +71,11 @@ public class PlantMonitoringActivity extends BaseBottomNavActivity {
     private int phase = 1;
     private String selectedDate;
     private Uri capturedImageUri;
+    private String latestScanImageUri;
+    private String latestScanTitle;
+    private String latestScanCure;
+    private String latestScanPrevention;
+    private String latestScanAccuracy;
     private static final int REQUEST_CAPTURE_IMAGE = 1001;
 
     @Override
@@ -85,6 +101,7 @@ public class PlantMonitoringActivity extends BaseBottomNavActivity {
         referencePhaseLabel = findViewById(R.id.referencePhaseLabel);
         referenceDescription = findViewById(R.id.referenceDescription);
         btnScan = findViewById(R.id.btnScanDiseases);
+        btnAddScanTasks = findViewById(R.id.btnAddScanTasks);
         btnDeleteImage = findViewById(R.id.btnDeleteImage);
         inputNotes = findViewById(R.id.inputNotes);
         // Map capturedImageView to referenceImage since we've merged them
@@ -123,6 +140,9 @@ public class PlantMonitoringActivity extends BaseBottomNavActivity {
     private void setupActions() {
         if (btnScan != null) {
             btnScan.setOnClickListener(v -> launchDiseaseScanner());
+        }
+        if (btnAddScanTasks != null) {
+            btnAddScanTasks.setOnClickListener(v -> offerAddLatestScanTasks());
         }
         if (btnDeleteImage != null) {
             btnDeleteImage.setOnClickListener(v -> deleteCapturedImage());
@@ -183,12 +203,33 @@ public class PlantMonitoringActivity extends BaseBottomNavActivity {
             Toast.makeText(this, R.string.monitor_scan_requires_program, Toast.LENGTH_SHORT).show();
             return;
         }
-        
-        // Show detection type selection dialog
-        DetectionTypeDialog dialog = new DetectionTypeDialog(this, type -> {
+
+        final String linkedProgramId = programId;
+        final int linkedPhase = phase;
+        new Thread(() -> {
+            String sowingDate = null;
+            try {
+                WorkProgramEntity program = AppDatabase.getInstance(this)
+                        .workProgramDao()
+                        .getById(linkedProgramId);
+                if (program != null) {
+                    sowingDate = program.sowingDate;
+                }
+            } catch (Exception ignored) {
+                // Fall through — pest-only gate if program cannot be read.
+            }
+            ScanTypeAvailability availability =
+                    ScanTypeAvailability.forWorkProgram(sowingDate, linkedPhase);
+            runOnUiThread(() -> showGatedDetectionTypeDialog(availability));
+        }).start();
+    }
+
+    private void showGatedDetectionTypeDialog(ScanTypeAvailability availability) {
+        DetectionTypeDialog dialog = new DetectionTypeDialog(this, availability, type -> {
             Intent intent = new Intent(this, CameraInterface.class);
             intent.putExtra(CameraInterface.EXTRA_DETECTION_TYPE, type.name());
             intent.putExtra(CameraInterface.EXTRA_LINKED_PROGRAM_ID, programId);
+            intent.putExtra(CameraInterface.EXTRA_FROM_PLANT_MONITORING, true);
             if (cultivarName != null) {
                 intent.putExtra(CameraInterface.EXTRA_LINKED_CULTIVAR, cultivarName);
             }
@@ -220,38 +261,115 @@ public class PlantMonitoringActivity extends BaseBottomNavActivity {
     @Override
     protected void onResume() {
         super.onResume();
-        // If user scanned a disease (CameraInterface -> DetectionResults) and comes back here,
-        // show the latest scan image for this program in the white card.
-        if (capturedImageUri == null && programId != null && !programId.isEmpty()) {
-            new Thread(() -> {
-                try {
-                    java.util.ArrayList<org.json.JSONObject> history =
-                            com.android.tomatoapp.detection.data.DetectionHistoryManager.getHistory(this);
-                    long latestTs = -1L;
-                    String latestUri = null;
-                    for (org.json.JSONObject entry : history) {
-                        String entryProgramId = entry.optString("programId", "");
-                        if (!programId.equals(entryProgramId)) continue;
-                        String wantedDate = selectedDate != null ? selectedDate : com.android.tomatoapp.common.utils.AppClock.today(this).toString();
-                        if (!wantedDate.equals(com.android.tomatoapp.detection.data.DetectionHistoryManager.getScanDate(this, entry.optString("imageUri", "")))) continue;
-                        long ts = entry.optLong("timestamp", 0L);
-                        if (ts > latestTs) {
-                            latestTs = ts;
-                            latestUri = entry.optString("imageUri", null);
-                        }
-                    }
-                    String resultUri = latestUri;
-                    if (resultUri != null && !resultUri.isEmpty()) {
-                        runOnUiThread(() -> {
-                            capturedImageUri = Uri.parse(resultUri);
-                            displayCapturedImage(capturedImageUri);
-                        });
-                    }
-                } catch (Exception ignored) {
-                    // keep silent; monitoring can still be used without an image
-                }
-            }).start();
+        refreshLatestScanForProgram();
+    }
+
+    /**
+     * Loads today's (or selected-date) latest linked scan for image + "add tasks" eligibility.
+     */
+    private void refreshLatestScanForProgram() {
+        if (programId == null || programId.isEmpty()) {
+            clearLatestScanState();
+            updateAddScanTasksButton(false);
+            return;
         }
+        new Thread(() -> {
+            JSONObject latest = null;
+            long latestTs = -1L;
+            try {
+                String wantedDate = selectedDate != null
+                        ? selectedDate
+                        : AppClock.today(this).toString();
+                for (JSONObject entry : DetectionHistoryManager.getHistory(this)) {
+                    if (!programId.equals(entry.optString("programId", ""))) continue;
+                    String imageUri = entry.optString("imageUri", "");
+                    if (!wantedDate.equals(DetectionHistoryManager.getScanDate(this, imageUri))) {
+                        continue;
+                    }
+                    long ts = entry.optLong("timestamp", 0L);
+                    if (ts > latestTs) {
+                        latestTs = ts;
+                        latest = entry;
+                    }
+                }
+            } catch (Exception ignored) {
+                latest = null;
+            }
+
+            final JSONObject scan = latest;
+            FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
+            boolean canAdd = false;
+            String imageUri = scan != null ? scan.optString("imageUri", "") : "";
+            String title = scan != null ? scan.optString("disease", scan.optString("title", "")) : "";
+            String cure = scan != null ? scan.optString("cure", "") : "";
+            String prevention = scan != null ? scan.optString("prevention", "") : "";
+            String accuracy = scan != null ? scan.optString("accuracy", "") : "";
+
+            if (user != null && !TextUtils.isEmpty(imageUri)) {
+                Map<String, String> results = DetectionFollowUpPrompt.resultsMap(
+                        title, cure, prevention, null, null, null);
+                String scanDate = DetectionFollowUpPrompt.resolveScanDate(this, imageUri);
+                canAdd = DetectionFollowUpPrompt.canGenerateActions(
+                        user.getUid(), programId, imageUri, results, scanDate)
+                        && !DetectionFollowUpPrompt.shouldHideAddButton(
+                        this, user.getUid(), programId, imageUri);
+            }
+
+            final boolean showAdd = canAdd;
+            final String fUri = imageUri;
+            final String fTitle = title;
+            final String fCure = cure;
+            final String fPrevention = prevention;
+            final String fAccuracy = accuracy;
+            runOnUiThread(() -> {
+                if (!TextUtils.isEmpty(fUri)) {
+                    latestScanImageUri = fUri;
+                    latestScanTitle = fTitle;
+                    latestScanCure = fCure;
+                    latestScanPrevention = fPrevention;
+                    latestScanAccuracy = fAccuracy;
+                    if (capturedImageUri == null) {
+                        capturedImageUri = Uri.parse(fUri);
+                        displayCapturedImage(capturedImageUri);
+                    }
+                } else {
+                    clearLatestScanState();
+                }
+                updateAddScanTasksButton(showAdd);
+            });
+        }).start();
+    }
+
+    private void clearLatestScanState() {
+        latestScanImageUri = null;
+        latestScanTitle = null;
+        latestScanCure = null;
+        latestScanPrevention = null;
+        latestScanAccuracy = null;
+    }
+
+    private void updateAddScanTasksButton(boolean visible) {
+        if (btnAddScanTasks == null) return;
+        btnAddScanTasks.setVisibility(visible ? View.VISIBLE : View.GONE);
+        btnAddScanTasks.setEnabled(visible);
+    }
+
+    private void offerAddLatestScanTasks() {
+        if (TextUtils.isEmpty(programId) || TextUtils.isEmpty(latestScanImageUri)) {
+            Toast.makeText(this, "Scan a plant first, then you can add tasks.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Map<String, String> results = DetectionFollowUpPrompt.resultsMap(
+                latestScanTitle, latestScanCure, latestScanPrevention, null, null, null);
+        DetectionFollowUpPrompt.offer(
+                this,
+                programId,
+                latestScanImageUri,
+                results,
+                latestScanAccuracy,
+                null,
+                false,
+                () -> refreshLatestScanForProgram());
     }
     
     private void displayCapturedImage(Uri imageUri) {
@@ -296,9 +414,12 @@ public class PlantMonitoringActivity extends BaseBottomNavActivity {
         
         // Restore initial state
         capturedImageUri = null;
+        clearLatestScanState();
+        updateAddScanTasksButton(false);
         if (cameraHintIcon != null) cameraHintIcon.setVisibility(View.VISIBLE);
         if (btnDeleteImage != null) btnDeleteImage.setVisibility(View.GONE);
         setupReferenceCard(); // Restore original phase hints
+        refreshLatestScanForProgram();
     }
 
 }

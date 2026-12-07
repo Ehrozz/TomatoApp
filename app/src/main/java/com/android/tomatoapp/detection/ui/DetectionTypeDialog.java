@@ -20,6 +20,7 @@ import androidx.annotation.NonNull;
 import com.android.tomatoapp.R;
 import com.android.tomatoapp.common.managers.TutorialManager;
 import com.android.tomatoapp.common.ui.tutorial.ModuleSpotlightTutorial;
+import com.android.tomatoapp.detection.ScanTypeAvailability;
 import com.google.android.material.card.MaterialCardView;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
@@ -33,6 +34,7 @@ public class DetectionTypeDialog extends Dialog {
     }
 
     private OnDetectionTypeSelectedListener listener;
+    private ScanTypeAvailability availability;
     private FrameLayout tutorialHost;
     private boolean scanTutorialStarted;
 
@@ -41,7 +43,14 @@ public class DetectionTypeDialog extends Dialog {
     }
 
     public DetectionTypeDialog(@NonNull Context context, OnDetectionTypeSelectedListener listener) {
+        this(context, ScanTypeAvailability.all(), listener);
+    }
+
+    public DetectionTypeDialog(@NonNull Context context,
+                               @NonNull ScanTypeAvailability availability,
+                               OnDetectionTypeSelectedListener listener) {
         super(context, R.style.DetectionTypeDialogStyle);
+        this.availability = availability != null ? availability : ScanTypeAvailability.all();
         this.listener = listener;
     }
 
@@ -78,11 +87,20 @@ public class DetectionTypeDialog extends Dialog {
             txtTitle.setText("Select Detection Type");
         }
 
+        applyAvailability(btnFruit, availability.fruit);
+        applyAvailability(btnLeaves, availability.leaves);
+        applyAvailability(btnPest, availability.pest);
+
         setupCardClickListener(btnFruit, DetectionType.FRUIT);
         setupCardClickListener(btnLeaves, DetectionType.LEAVES);
         setupCardClickListener(btnPest, DetectionType.PEST);
 
         animateCardsOnShow(btnFruit, btnLeaves, btnPest);
+    }
+
+    private void applyAvailability(MaterialCardView card, boolean enabled) {
+        if (card == null) return;
+        card.setVisibility(enabled ? View.VISIBLE : View.GONE);
     }
 
     @Override
@@ -158,20 +176,23 @@ public class DetectionTypeDialog extends Dialog {
     }
 
     private void animateCardsOnShow(MaterialCardView... cards) {
-        for (int i = 0; i < cards.length; i++) {
-            if (cards[i] != null) {
-                cards[i].setAlpha(0f);
-                cards[i].setScaleX(0.8f);
-                cards[i].setScaleY(0.8f);
-
-                cards[i].animate()
-                    .alpha(1f)
-                    .scaleX(1f)
-                    .scaleY(1f)
-                    .setDuration(300)
-                    .setStartDelay(i * 100)
-                    .start();
+        int visibleIndex = 0;
+        for (MaterialCardView card : cards) {
+            if (card == null || card.getVisibility() != View.VISIBLE) {
+                continue;
             }
+            card.setAlpha(0f);
+            card.setScaleX(0.8f);
+            card.setScaleY(0.8f);
+
+            card.animate()
+                .alpha(1f)
+                .scaleX(1f)
+                .scaleY(1f)
+                .setDuration(300)
+                .setStartDelay(visibleIndex * 100L)
+                .start();
+            visibleIndex++;
         }
     }
 }

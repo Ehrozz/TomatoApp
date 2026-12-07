@@ -3,30 +3,52 @@ package com.android.tomatoapp.detection.ui;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Bundle;
+import android.text.TextUtils;
 import android.util.Log;
+import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.TextView;
-
 import androidx.activity.EdgeToEdge;
+import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
 
 import com.android.tomatoapp.R;
+import com.android.tomatoapp.common.models.DiseaseData;
+import com.android.tomatoapp.common.models.DiseaseInfo;
+import com.android.tomatoapp.core.database.AppDatabase;
+import com.android.tomatoapp.core.network.LocalDataManager;
 import com.android.tomatoapp.core.ui.BaseBottomNavActivity;
+import com.android.tomatoapp.detection.DetectionFollowUpPrompt;
 import com.android.tomatoapp.detection.data.DetectionHistoryManager;
 import com.android.tomatoapp.detection.utils.ScanResultReader;
 import com.android.tomatoapp.detection.utils.ScanSummary;
+import com.android.tomatoapp.monitoring.data.PlantMonitoringEntity;
+import com.android.tomatoapp.monitoring.data.PlantMonitoringRepository;
+import com.google.android.material.button.MaterialButton;
 import com.google.android.material.card.MaterialCardView;
+import com.google.firebase.auth.FirebaseAuth;
+import com.google.firebase.auth.FirebaseUser;
+import com.google.firebase.database.FirebaseDatabase;
 
 import java.io.File;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 public class DetectionResults extends BaseBottomNavActivity {
     private static final String TAG = "DetectionResults";
+    /** When true (fresh scan from Camera), offer adding follow-up tasks to the linked work program. */
+    public static final String EXTRA_OFFER_FOLLOW_UP_TASKS = "offerFollowUpTasks";
+    private static final String STATE_FOLLOW_UP_DECISION = "followUpDecisionMade";
 
     private TextView identifyViewText, scoreText, finding1, finding2, finding3;
     private MaterialCardView scoreTag;
@@ -36,7 +58,27 @@ public class DetectionResults extends BaseBottomNavActivity {
     private TextView badgeNumber;
     private TextView recommendation1, recommendation2, recommendation3;
     private ImageView detectionImage;
-    
+
+    private String currentTitle;
+    private String currentDescription;
+    private String currentSymptoms;
+    private String currentCause;
+    private String currentCure;
+    private String currentPrevention;
+    private String imageUriStr;
+    private String programId;
+    private String accuracyExtra;
+    private String recommendation1Extra;
+    private String recommendation2Extra;
+    private String recommendation3Extra;
+    private boolean offerFollowUpTasks;
+    private boolean followUpDecisionMade;
+    private MaterialButton btnLadyYes;
+    private MaterialButton btnLadyNo;
+    private MaterialButton btnLadyNotSure;
+    private TextView ladyCheckGuide;
+    private boolean ladyAnswerBusy;
+
     // Expandable state tracking
     private boolean symptomsExpanded = false;
     private boolean treatmentExpanded = false;
@@ -70,16 +112,24 @@ public class DetectionResults extends BaseBottomNavActivity {
         recommendation2 = findViewById(R.id.recommendation2);
         recommendation3 = findViewById(R.id.recommendation3);
 
+        if (savedInstanceState != null) {
+            followUpDecisionMade = savedInstanceState.getBoolean(STATE_FOLLOW_UP_DECISION, false);
+        }
+
         Intent intent = getIntent();
         if (intent != null) {
+            offerFollowUpTasks = intent.getBooleanExtra(EXTRA_OFFER_FOLLOW_UP_TASKS, false);
             // Set image with proper error handling
-            String imageUriStr = intent.getStringExtra("imageUri");
+            imageUriStr = intent.getStringExtra("imageUri");
             if (imageUriStr != null && !imageUriStr.isEmpty()) {
                 loadImageFromUri(imageUriStr);
             } else {
                 // Set default image if no URI provided
                 detectionImage.setImageResource(R.mipmap.ic_logo);
             }
+
+            programId = intent.getStringExtra("programId");
+            if (programId == null) programId = "";
 
             // Set badge number - show total detections in history
             new Thread(() -> {
@@ -140,6 +190,7 @@ public class DetectionResults extends BaseBottomNavActivity {
 
             // Set score/ID tag — show accuracy directly (e.g. "91%")
             String accuracy = intent.getStringExtra("accuracy");
+            accuracyExtra = accuracy;
             String topPredictions = intent.getStringExtra("topPredictions");
             if (accuracy != null && !accuracy.isEmpty()) {
                 scoreText.setText(accuracy);
@@ -156,9 +207,20 @@ public class DetectionResults extends BaseBottomNavActivity {
             String cure = intent.getStringExtra("cure");
             String prevention = intent.getStringExtra("prevention");
             String title = intent.getStringExtra("title");
+            recommendation1Extra = intent.getStringExtra("recommendation1");
+            recommendation2Extra = intent.getStringExtra("recommendation2");
+            recommendation3Extra = intent.getStringExtra("recommendation3");
+            currentTitle = title;
+            currentDescription = description;
+            currentSymptoms = symptoms;
+            currentCause = cause;
+            currentCure = cure;
+            currentPrevention = prevention;
+
             ScanSummary summary = ScanSummary.of(title, description, accuracy);
             boolean fruitScan = "Fruit".equals(summary.scanType);
             boolean leafScan = "Leaf".equals(summary.scanType);
+            boolean ladyBeetle = ScanResultReader.isLadyBeetle(summary.normalizedTitle);
             ScanResultReader.Kind kind = summary.kind;
             colorScoreTag(kind);
             if (leafScan && detectionContextInfo != null) {
@@ -216,6 +278,11 @@ public class DetectionResults extends BaseBottomNavActivity {
                 finding2.setText("Part: Tomato leaf");
                 setFinding3(ScanResultReader.findingTypeLine(
                         summary.normalizedTitle, description));
+            } else if (ladyBeetle) {
+                String accLabel = accuracy != null && !accuracy.isEmpty() ? accuracy : "—";
+                finding2.setText("Model confidence it is a lady beetle: " + accLabel);
+                setFinding3("");
+                setupLadyBeetleCheckCard(ScanResultReader.ladyState(summary.normalizedTitle));
             } else {
                 String ripeness2 = intent.getStringExtra("ripeness");
                 if (ripeness2 != null && !ripeness2.isEmpty()) {
@@ -318,7 +385,12 @@ public class DetectionResults extends BaseBottomNavActivity {
                     // Ignore parsing errors
                 }
             }
-            accuracyText.append("\nDetection Accuracy: ").append(acc != null ? acc : "N/A");
+            if (ladyBeetle) {
+                accuracyText.append("\nModel confidence it is a lady beetle: ")
+                        .append(acc != null ? acc : "N/A");
+            } else {
+                accuracyText.append("\nDetection Accuracy: ").append(acc != null ? acc : "N/A");
+            }
             if (topPredictions != null && !topPredictions.isEmpty()) {
                 accuracyText.append("\n\n📊 Top Predictions:\n").append(topPredictions);
             }
@@ -333,6 +405,393 @@ public class DetectionResults extends BaseBottomNavActivity {
         
         // Make symptoms and treatment clickable/expandable
         setupClickableInfoSections();
+
+        if (offerFollowUpTasks && !followUpDecisionMade) {
+            maybeOfferAddTasksToWorkProgram();
+        }
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putBoolean(STATE_FOLLOW_UP_DECISION, followUpDecisionMade);
+    }
+
+    /**
+     * After a fresh linked scan: ask before creating Daily Task follow-ups.
+     * Below 80% confidence, Yes requires a second confirmation.
+     */
+    private void maybeOfferAddTasksToWorkProgram() {
+        if (TextUtils.isEmpty(programId) || TextUtils.isEmpty(imageUriStr)) {
+            return;
+        }
+        Map<String, String> results = DetectionFollowUpPrompt.resultsMap(
+                currentTitle, currentCure, currentPrevention,
+                recommendation1Extra, recommendation2Extra, recommendation3Extra);
+        DetectionFollowUpPrompt.offer(
+                this,
+                programId,
+                imageUriStr,
+                results,
+                accuracyExtra,
+                null,
+                true,
+                () -> followUpDecisionMade = true);
+    }
+
+    private void setupLadyBeetleCheckCard(String currentState) {
+        if (finding1 == null) return;
+        View findingsInner = (View) finding1.getParent();
+        while (findingsInner != null && !(findingsInner.getParent() instanceof ViewGroup
+                && ((ViewGroup) findingsInner.getParent()).getChildCount() > 1
+                && findingsInner instanceof MaterialCardView)) {
+            if (!(findingsInner.getParent() instanceof View)) break;
+            findingsInner = (View) findingsInner.getParent();
+        }
+        View findingsCard = findingsInner;
+        if (!(findingsCard instanceof MaterialCardView)
+                || !(findingsCard.getParent() instanceof ViewGroup)) {
+            // Climb to the findings MaterialCardView from finding1.
+            View climb = finding1;
+            while (climb.getParent() instanceof View) {
+                climb = (View) climb.getParent();
+                if (climb instanceof MaterialCardView
+                        && climb.getParent() instanceof LinearLayout) {
+                    findingsCard = climb;
+                    break;
+                }
+            }
+        }
+        if (!(findingsCard instanceof MaterialCardView)
+                || !(findingsCard.getParent() instanceof ViewGroup)) {
+            Log.w(TAG, "Could not place lady beetle check card");
+            return;
+        }
+        ViewGroup content = (ViewGroup) findingsCard.getParent();
+        int insertAt = content.indexOfChild(findingsCard) + 1;
+
+        float density = getResources().getDisplayMetrics().density;
+        int pad = (int) (20 * density);
+        int marginH = (int) (16 * density);
+        int marginTop = (int) (12 * density);
+
+        MaterialCardView card = new MaterialCardView(this);
+        LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cardLp.setMargins(marginH, marginTop, marginH, 0);
+        card.setLayoutParams(cardLp);
+        card.setCardBackgroundColor(ContextCompat.getColor(this, R.color.surface));
+        card.setRadius(20 * density);
+        card.setCardElevation(4 * density);
+
+        LinearLayout column = new LinearLayout(this);
+        column.setOrientation(LinearLayout.VERTICAL);
+        column.setPadding(pad, pad, pad, pad);
+
+        TextView header = new TextView(this);
+        header.setText("CHECK THE LEAVES");
+        header.setTextColor(ContextCompat.getColor(this, R.color.muted));
+        header.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+        header.setTypeface(header.getTypeface(), Typeface.BOLD);
+        header.setLetterSpacing(0.12f);
+        column.addView(header);
+
+        ladyCheckGuide = new TextView(this);
+        ladyCheckGuide.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+        ladyCheckGuide.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        ladyCheckGuide.setLineSpacing(0, 1.15f);
+        LinearLayout.LayoutParams guideLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        guideLp.topMargin = (int) (10 * density);
+        ladyCheckGuide.setLayoutParams(guideLp);
+        column.addView(ladyCheckGuide);
+        updateLadyCheckGuide(currentState);
+
+        TextView question = new TextView(this);
+        question.setText("Is there chewing damage on the leaves near this insect?");
+        question.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
+        question.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        question.setTypeface(question.getTypeface(), Typeface.BOLD);
+        LinearLayout.LayoutParams qLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        qLp.topMargin = (int) (14 * density);
+        question.setLayoutParams(qLp);
+        column.addView(question);
+
+        LinearLayout buttons = new LinearLayout(this);
+        buttons.setOrientation(LinearLayout.HORIZONTAL);
+        buttons.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams btnRowLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        btnRowLp.topMargin = (int) (12 * density);
+        buttons.setLayoutParams(btnRowLp);
+
+        btnLadyYes = makeLadyAnswerButton("Yes", ScanResultReader.LADY_PEST);
+        btnLadyNo = makeLadyAnswerButton("No", ScanResultReader.LADY_BENEFICIAL);
+        btnLadyNotSure = makeLadyAnswerButton("Not sure", ScanResultReader.LADY_UNCONFIRMED);
+
+        LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        int gap = (int) (6 * density);
+        btnLp.setMargins(gap, 0, gap, 0);
+        buttons.addView(btnLadyYes, new LinearLayout.LayoutParams(btnLp));
+        buttons.addView(btnLadyNo, new LinearLayout.LayoutParams(btnLp));
+        buttons.addView(btnLadyNotSure, new LinearLayout.LayoutParams(btnLp));
+        column.addView(buttons);
+
+        card.addView(column);
+        content.addView(card, insertAt);
+        preselectLadyAnswer(currentState);
+    }
+
+    private MaterialButton makeLadyAnswerButton(String label, String targetState) {
+        MaterialButton button = new MaterialButton(this, null,
+                com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        button.setText(label);
+        button.setAllCaps(false);
+        button.setOnClickListener(v -> onLadyBeetleAnswer(targetState));
+        return button;
+    }
+
+    private void updateLadyCheckGuide(String state) {
+        if (ladyCheckGuide == null) return;
+        if (ScanResultReader.LADY_PEST.equals(state)) {
+            ladyCheckGuide.setText(
+                    "Likely PEST (Epilachna):\n"
+                            + "• Dull, hairy, yellow-orange beetle with many spots\n"
+                            + "• Leaves skeletonized, lacy or full of holes\n"
+                            + "• Spiny yellow larvae clustered under leaves");
+        } else if (ScanResultReader.LADY_BENEFICIAL.equals(state)) {
+            ladyCheckGuide.setText(
+                    "Likely BENEFICIAL:\n"
+                            + "• Smooth, shiny, round spotted beetle\n"
+                            + "• Found near aphid colonies\n"
+                            + "• Leaves look undamaged\n"
+                            + "• Larvae look like tiny alligators");
+        } else {
+            ladyCheckGuide.setText(
+                    "Likely BENEFICIAL:\n"
+                            + "• Smooth, shiny, round spotted beetle; near aphids; undamaged leaves; alligator-like larvae.\n\n"
+                            + "Likely PEST (Epilachna):\n"
+                            + "• Dull, hairy, yellow-orange beetle with many spots; skeletonized/lacy leaves; spiny yellow larvae under leaves.");
+        }
+    }
+
+    private void preselectLadyAnswer(String state) {
+        if (btnLadyYes == null || btnLadyNo == null || btnLadyNotSure == null) return;
+        int selected = ContextCompat.getColor(this, R.color.fresh_green);
+        int outline = ContextCompat.getColor(this, R.color.muted);
+        if (ScanResultReader.LADY_PEST.equals(state)) {
+            selected = ContextCompat.getColor(this, R.color.warm_orange);
+            styleLadyButton(btnLadyYes, true, selected);
+            styleLadyButton(btnLadyNo, false, outline);
+            styleLadyButton(btnLadyNotSure, false, outline);
+        } else if (ScanResultReader.LADY_BENEFICIAL.equals(state)) {
+            styleLadyButton(btnLadyYes, false, outline);
+            styleLadyButton(btnLadyNo, true, selected);
+            styleLadyButton(btnLadyNotSure, false, outline);
+        } else {
+            styleLadyButton(btnLadyYes, false, outline);
+            styleLadyButton(btnLadyNo, false, outline);
+            styleLadyButton(btnLadyNotSure, true, selected);
+        }
+    }
+
+    private void styleLadyButton(MaterialButton button, boolean selected, int color) {
+        if (button == null) return;
+        button.setStrokeColor(android.content.res.ColorStateList.valueOf(color));
+        if (selected) {
+            button.setBackgroundTintList(android.content.res.ColorStateList.valueOf(color));
+            button.setTextColor(ContextCompat.getColor(this, R.color.white));
+        } else {
+            button.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
+                    ContextCompat.getColor(this, R.color.surface)));
+            button.setTextColor(ContextCompat.getColor(this, R.color.text_primary));
+        }
+    }
+
+    private void onLadyBeetleAnswer(String newTitle) {
+        if (ladyAnswerBusy) return;
+        if (!ScanResultReader.isLadyBeetle(currentTitle) && !ScanResultReader.isLadyBeetle(newTitle)) {
+            return;
+        }
+        String previousState = ScanResultReader.ladyState(currentTitle);
+        if (newTitle.equals(previousState) || newTitle.equals(currentTitle)) {
+            preselectLadyAnswer(newTitle);
+            return;
+        }
+        ladyAnswerBusy = true;
+        preselectLadyAnswer(newTitle);
+
+        final String imageUri = imageUriStr;
+        final String linkedProgramId = programId;
+        new Thread(() -> {
+            DiseaseInfo info = DiseaseData.getDiseaseInfo(newTitle);
+            String description = info != null ? info.getDescription() : currentDescription;
+            String symptoms = info != null ? info.getSymptoms() : currentSymptoms;
+            String cause = info != null ? info.getCause() : currentCause;
+            String cure = info != null ? info.getCure() : currentCure;
+            String prevention = info != null ? info.getPrevention() : currentPrevention;
+
+            DetectionHistoryManager.updateEntryText(
+                    this, imageUri, newTitle, description, symptoms, cause, cure, prevention);
+
+            updateLinkedPlantMonitoring(imageUri, linkedProgramId, newTitle, description);
+
+            FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
+            String userId = user != null ? user.getUid() : null;
+            boolean enteringPest = ScanResultReader.LADY_PEST.equals(newTitle);
+            boolean leavingPest = ScanResultReader.LADY_PEST.equals(previousState)
+                    && !enteringPest;
+
+            if (userId != null && !TextUtils.isEmpty(linkedProgramId) && imageUri != null
+                    && leavingPest) {
+                LocalDataManager.getInstance(this)
+                        .deleteOpenActionsForDetection(userId, linkedProgramId, imageUri);
+            }
+
+            final String fDescription = description;
+            final String fSymptoms = symptoms;
+            final String fCause = cause;
+            final String fCure = cure;
+            final String fPrevention = prevention;
+            final boolean offerPestTasks = enteringPest
+                    && !TextUtils.isEmpty(linkedProgramId)
+                    && imageUri != null;
+            runOnUiThread(() -> {
+                currentTitle = newTitle;
+                currentDescription = fDescription;
+                currentSymptoms = fSymptoms;
+                currentCause = fCause;
+                currentCure = fCure;
+                currentPrevention = fPrevention;
+                applyLadyBeetleUi(newTitle, fDescription, fSymptoms, fCure, fPrevention);
+                ladyAnswerBusy = false;
+                if (offerPestTasks) {
+                    offerLadyPestFollowUpTasks(fCure, fPrevention);
+                }
+            });
+        }, "lady-beetle-answer").start();
+    }
+
+    /** Ask before adding lady-beetle pest follow-ups (same Yes / low-confidence Sure flow). */
+    private void offerLadyPestFollowUpTasks(String cure, String prevention) {
+        if (TextUtils.isEmpty(programId) || TextUtils.isEmpty(imageUriStr)) return;
+        Map<String, String> results = DetectionFollowUpPrompt.resultsMap(
+                ScanResultReader.LADY_PEST, cure, prevention, null, null, null);
+        DetectionFollowUpPrompt.offer(
+                this,
+                programId,
+                imageUriStr,
+                results,
+                accuracyExtra,
+                "Add follow-up tasks for lady beetle (likely pest) to Daily Tasks?",
+                true,
+                null);
+    }
+
+    private void applyLadyBeetleUi(String title,
+                                   String description,
+                                   String symptoms,
+                                   String cure,
+                                   String prevention) {
+        if (finding1 != null) finding1.setText(title);
+        if (detectionDescription != null && description != null) {
+            detectionDescription.setText(description);
+        }
+        if (detectionSymptoms != null && symptoms != null) {
+            detectionSymptoms.setText(symptoms);
+        }
+        if (detectionCure != null && cure != null) {
+            detectionCure.setText(cure);
+        }
+        applyRecommendationsFromCure(cure, prevention);
+        updateLadyCheckGuide(ScanResultReader.ladyState(title));
+        colorScoreTag(ScanResultReader.kindFromTitle(title));
+        String accLabel = accuracyExtra != null && !accuracyExtra.isEmpty() ? accuracyExtra : "—";
+        if (finding2 != null) {
+            finding2.setText("Model confidence it is a lady beetle: " + accLabel);
+        }
+        setFinding3("");
+    }
+
+    private void applyRecommendationsFromCure(String cure, String prevention) {
+        if (recommendation1 == null) return;
+        if (cure != null && !cure.isEmpty()) {
+            String[] lines = cure.split("[\\n\\r]+");
+            List<String> steps = new ArrayList<>();
+            for (String raw : lines) {
+                String line = raw.trim();
+                if (line.isEmpty()) continue;
+                if (line.matches("^\\d+[).\\-:].*")) {
+                    line = line.replaceFirst("^\\d+[).\\-:]+\\s*", "").trim();
+                }
+                if (line.length() >= 8) steps.add(line);
+                if (steps.size() >= 3) break;
+            }
+            if (steps.isEmpty()) {
+                String[] sentences = cure.split("\\.");
+                for (String sentence : sentences) {
+                    if (sentence.trim().isEmpty()) continue;
+                    steps.add(sentence.trim() + ".");
+                    if (steps.size() >= 3) break;
+                }
+            }
+            recommendation1.setText(steps.size() > 0 ? steps.get(0) : cure);
+            if (recommendation2 != null) {
+                recommendation2.setText(steps.size() > 1 ? steps.get(1) : "");
+            }
+            if (recommendation3 != null) {
+                if (prevention != null && !prevention.isEmpty()) {
+                    recommendation3.setText(prevention);
+                } else {
+                    recommendation3.setText(steps.size() > 2 ? steps.get(2) : "");
+                }
+            }
+        } else if (prevention != null) {
+            recommendation1.setText(prevention);
+            if (recommendation2 != null) recommendation2.setText("");
+            if (recommendation3 != null) recommendation3.setText("");
+        }
+    }
+
+    private void updateLinkedPlantMonitoring(String imageUri,
+                                             String linkedProgramId,
+                                             String newTitle,
+                                             String notesDescription) {
+        if (TextUtils.isEmpty(imageUri) || TextUtils.isEmpty(linkedProgramId)) return;
+        FirebaseUser user = FirebaseAuth.getInstance().getCurrentUser();
+        if (user == null) return;
+        try {
+            List<PlantMonitoringEntity> entries = AppDatabase.getInstance(this)
+                    .plantMonitoringDao()
+                    .getByProgram(user.getUid(), linkedProgramId);
+            PlantMonitoringEntity match = null;
+            if (entries != null) {
+                for (PlantMonitoringEntity entry : entries) {
+                    if (entry != null && imageUri.equals(entry.photoPath)) {
+                        match = entry;
+                        break;
+                    }
+                }
+            }
+            if (match == null) return;
+            match.shortDescription = newTitle;
+            if (notesDescription != null) {
+                match.notes = notesDescription;
+            }
+            new PlantMonitoringRepository(this).saveEntry(match);
+            FirebaseDatabase.getInstance()
+                    .getReference("users")
+                    .child(user.getUid())
+                    .child("detectionLogs")
+                    .child(linkedProgramId)
+                    .child(match.id)
+                    .child("label")
+                    .setValue(newTitle);
+        } catch (Exception e) {
+            Log.e(TAG, "Error updating plant monitoring for lady beetle answer", e);
+        }
     }
     
     private void colorScoreTag(ScanResultReader.Kind kind) {
@@ -343,9 +802,11 @@ public class DetectionResults extends BaseBottomNavActivity {
                 colorRes = R.color.tomato_red;
                 break;
             case DISORDER:
+            case PEST:
                 colorRes = R.color.warm_orange;
                 break;
             case HEALTHY:
+            case BENEFICIAL:
                 colorRes = R.color.fresh_green;
                 break;
             default:

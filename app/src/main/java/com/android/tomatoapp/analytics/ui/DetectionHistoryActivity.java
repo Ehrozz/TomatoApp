@@ -274,11 +274,23 @@ public class DetectionHistoryActivity extends BaseBottomNavActivity {
                         textColor = getResources().getColor(R.color.sidebar_dark_green, getTheme());
                         statusLabel = "Healthy";
                         break;
+                    case BENEFICIAL:
+                        accentColor = getResources().getColor(R.color.fresh_green, getTheme());
+                        tagColor = getResources().getColor(R.color.green_light, getTheme());
+                        textColor = getResources().getColor(R.color.sidebar_dark_green, getTheme());
+                        statusLabel = "Beneficial";
+                        break;
                     case DISORDER:
                         accentColor = getResources().getColor(R.color.warm_orange, getTheme());
                         tagColor = getResources().getColor(R.color.orange_light, getTheme());
                         textColor = getResources().getColor(R.color.warm_orange, getTheme());
                         statusLabel = "Disorder";
+                        break;
+                    case PEST:
+                        accentColor = getResources().getColor(R.color.warm_orange, getTheme());
+                        tagColor = getResources().getColor(R.color.orange_light, getTheme());
+                        textColor = getResources().getColor(R.color.warm_orange, getTheme());
+                        statusLabel = "Pest";
                         break;
                     case ROTTEN:
                     case UNKNOWN:
@@ -396,6 +408,7 @@ public class DetectionHistoryActivity extends BaseBottomNavActivity {
                         intent.putExtra("confidenceWarning", currentEntry.optString("confidenceWarning", ""));
                         intent.putExtra("detectionCultivar", currentEntry.optString("cultivar", getString(R.string.detection_cultivar_unspecified)));
                         intent.putExtra("detectionPhase", currentEntry.optInt("phase", 0));
+                        intent.putExtra("programId", currentEntry.optString("programId", ""));
                         
                         startActivity(intent);
                     } catch (Exception e) {

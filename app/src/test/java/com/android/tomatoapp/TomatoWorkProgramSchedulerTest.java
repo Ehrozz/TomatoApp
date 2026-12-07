@@ -91,6 +91,35 @@ public class TomatoWorkProgramSchedulerTest {
     }
 
     @Test
+    public void afterSowingKeepsFieldPrepAlongsideNursery() {
+        LocalDate sowing = START.plusDays(7);
+        TomatoWorkProgramScheduler.Input input = new TomatoWorkProgramScheduler.Input(
+                START, 1.0, "Determinate", sowing, sowing, null, null);
+        List<ScheduledTask> tasks = TomatoWorkProgramScheduler.generate(input, sowing.plusDays(25));
+
+        assertTrue(tasks.stream().anyMatch(task -> task.id.startsWith("plow-")));
+        assertTrue(tasks.stream().anyMatch(task -> task.id.startsWith("harrow-")));
+        assertTrue(tasks.stream().anyMatch(task -> task.id.startsWith("beds-")));
+        assertTrue(tasks.stream().anyMatch(task -> task.id.startsWith("land-water-")));
+        assertTrue(tasks.stream().anyMatch(task -> task.id.startsWith("sow-")));
+        assertTrue(tasks.stream().anyMatch(task -> task.id.startsWith("seedling-water-")));
+
+        ScheduledTask beds = find(tasks, "beds");
+        // Furrows aim ~2 days before typical DAS-25 transplant when transplant is unset.
+        assertEquals(sowing.plusDays(23), beds.startDate);
+    }
+
+    @Test
+    public void furrowsTargetTwoDaysBeforeRecordedTransplant() {
+        LocalDate sowing = START.plusDays(5);
+        LocalDate transplant = sowing.plusDays(28);
+        TomatoWorkProgramScheduler.Input input = new TomatoWorkProgramScheduler.Input(
+                START, 0.1, "Determinate", sowing, sowing, transplant, null);
+        List<ScheduledTask> tasks = TomatoWorkProgramScheduler.generate(input, transplant);
+        assertEquals(transplant.minusDays(2), find(tasks, "beds").startDate);
+    }
+
+    @Test
     public void determinateVarietyHasNoTrellising() {
         LocalDate transplant = START.plusDays(30);
         TomatoWorkProgramScheduler.Input input = new TomatoWorkProgramScheduler.Input(

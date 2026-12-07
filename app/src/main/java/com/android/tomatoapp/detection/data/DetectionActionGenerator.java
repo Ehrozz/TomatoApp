@@ -3,6 +3,7 @@ package com.android.tomatoapp.detection.data;
 import android.text.TextUtils;
 
 import com.android.tomatoapp.common.models.DiseaseData;
+import com.android.tomatoapp.detection.utils.ScanResultReader;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -14,11 +15,29 @@ import java.util.UUID;
 
 /**
  * Builds Daily Task follow-ups from a linked scan result.
- * Low-confidence scans still generate actions (decision support).
+ * Callers should ask the user before saving; below
+ * {@link #MIN_TASK_CONFIDENCE_PERCENT}% confidence should confirm again.
  */
 public final class DetectionActionGenerator {
 
+    /** Confidence at or above this can add tasks after a single Yes; below needs an extra "are you sure?". */
+    public static final float MIN_TASK_CONFIDENCE_PERCENT = 80f;
+
     private DetectionActionGenerator() {}
+
+    /** Parses values like {@code "91.2%"} or {@code "91"}. Missing/invalid → 0. */
+    public static float parseConfidencePercent(String accuracy) {
+        if (TextUtils.isEmpty(accuracy)) return 0f;
+        try {
+            return Float.parseFloat(accuracy.replace("%", "").trim());
+        } catch (NumberFormatException e) {
+            return 0f;
+        }
+    }
+
+    public static boolean isHighConfidence(String accuracy) {
+        return parseConfidencePercent(accuracy) >= MIN_TASK_CONFIDENCE_PERCENT;
+    }
 
     public static List<DetectionActionEntity> build(String userId,
                                                     String programId,
@@ -36,6 +55,16 @@ public final class DetectionActionGenerator {
         }
         if (isNonActionableTitle(diseaseTitle)) {
             return out;
+        }
+
+        // Lady beetle: only Likely Pest creates follow-ups. Unconfirmed / Beneficial = none.
+        if (ScanResultReader.isLadyBeetle(diseaseTitle)) {
+            String state = ScanResultReader.ladyState(diseaseTitle);
+            if (!ScanResultReader.LADY_PEST.equals(state)) {
+                return out;
+            }
+            return buildLadyPestActions(userId, programId, detectionId, diseaseTitle,
+                    cure, prevention, scanDateYmd);
         }
 
         String label = TextUtils.isEmpty(diseaseTitle) ? "Scan finding" : diseaseTitle.trim();
@@ -61,6 +90,10 @@ public final class DetectionActionGenerator {
                 if (steps.size() >= 3) break;
                 addStep(steps, preventionStep);
             }
+        }
+        // Ensure at least one named pesticide/fungicide line reaches Daily Tasks when present.
+        if (!physiological) {
+            mergeChemicalProductSteps(steps, cure, 3);
         }
         if (steps.isEmpty()) {
             if (physiological) {
@@ -120,10 +153,82 @@ public final class DetectionActionGenerator {
         return out;
     }
 
+    /** Hand-picking / monitoring cultural steps + normal recheck for Likely Pest Epilachna. */
+    private static List<DetectionActionEntity> buildLadyPestActions(String userId,
+                                                                    String programId,
+                                                                    String detectionId,
+                                                                    String diseaseTitle,
+                                                                    String cure,
+                                                                    String prevention,
+                                                                    String scanDateYmd) {
+        List<DetectionActionEntity> out = new ArrayList<>();
+        String label = TextUtils.isEmpty(diseaseTitle) ? ScanResultReader.LADY_PEST : diseaseTitle.trim();
+        String detectionKey = sanitizeDetectionId(detectionId);
+        long now = System.currentTimeMillis();
+
+        List<String> steps = stepsFromText(cure, 3);
+        if (steps.isEmpty()) {
+            steps.add("Hand-pick adults, larvae and egg clusters early in the morning.");
+            steps.add("Monitor the same plants for new chewing damage over the next few days.");
+        }
+
+        int recheckDays = recheckIntervalDays(label, false, true);
+        String howToBlock = extractHowToBlock(cure);
+        String preventionSummary = firstLines(prevention, 3);
+
+        int order = 0;
+        for (String step : steps) {
+            if (order >= 3) break;
+            String kind = "cultural";
+            String title = buildActionTitle(label, step, kind, order);
+            String details = buildActionDetails(
+                    label, kind, step, howToBlock, preventionSummary, recheckDays, scanDateYmd);
+            out.add(new DetectionActionEntity(
+                    UUID.randomUUID().toString(),
+                    userId,
+                    programId,
+                    detectionKey,
+                    label,
+                    title,
+                    details,
+                    scanDateYmd,
+                    "pending",
+                    kind,
+                    order++,
+                    now,
+                    now
+            ));
+        }
+
+        String recheckTitle = "Rescan after treatment: " + label;
+        String recheckDetails = buildRecheckDetails(label, false, recheckDays, null, scanDateYmd);
+        out.add(new DetectionActionEntity(
+                UUID.randomUUID().toString(),
+                userId,
+                programId,
+                detectionKey,
+                label,
+                recheckTitle,
+                recheckDetails,
+                "",
+                "awaiting_treatment",
+                "recheck",
+                order,
+                now,
+                now
+        ));
+        return out;
+    }
+
     /** Days after treatment completion before the follow-up scan is due (clamped 3–7). */
     public static int intervalForDiseaseLabel(String label) {
         boolean healthy = isHealthy(label != null ? label : "");
         boolean physiological = isPhysiological(label != null ? label : "");
+        // Lady beetle pest follow-ups use the cultural interval band.
+        if (ScanResultReader.isLadyBeetle(label)
+                && ScanResultReader.LADY_PEST.equals(ScanResultReader.ladyState(label))) {
+            physiological = true;
+        }
         return recheckIntervalDays(label != null ? label : "", healthy, physiological);
     }
 
@@ -142,6 +247,11 @@ public final class DetectionActionGenerator {
                 recheckDays,
                 recheckDateYmd,
                 scanDateYmd);
+    }
+
+    /** Same sanitization used when actions are stored — needed for delete/lookup by detectionId. */
+    public static String toDetectionKey(String detectionId) {
+        return sanitizeDetectionId(detectionId);
     }
 
     /** Convenience builder that pulls fields from the CameraInterface result map. */
@@ -312,6 +422,11 @@ public final class DetectionActionGenerator {
 
     private static boolean isNonActionableTitle(String title) {
         if (title == null) return true;
+        // LADY_PEST must still generate cultural follow-ups.
+        if (ScanResultReader.isLadyBeetle(title)
+                && ScanResultReader.LADY_PEST.equals(ScanResultReader.ladyState(title))) {
+            return false;
+        }
         String t = title.toLowerCase(Locale.US);
         return t.contains("image error")
                 || t.contains("model error")
@@ -388,7 +503,7 @@ public final class DetectionActionGenerator {
             if (lower.equals("what to do:") || lower.equals("what to do")) continue;
             if (lower.startsWith("organic options")) continue;
             if (lower.startsWith("this is general guidance")) continue;
-            if (lower.length() < 12) continue;
+            if (line.length() < 12) continue;
             addStep(steps, line);
         }
         if (steps.isEmpty()) {
@@ -403,6 +518,90 @@ public final class DetectionActionGenerator {
             }
         }
         return steps;
+    }
+
+    /**
+     * Pulls named product lines (Amistar, Ridomil, Proclaim, etc.) from cure text into
+     * the Daily Task step list so linked work-program tasks recommend applicable pesticides.
+     */
+    private static void mergeChemicalProductSteps(List<String> steps, String cure, int max) {
+        if (steps == null || TextUtils.isEmpty(cure) || max <= 0) return;
+        boolean alreadyHasProduct = false;
+        for (String existing : steps) {
+            if (looksLikeChemicalProductStep(existing)) {
+                alreadyHasProduct = true;
+                break;
+            }
+        }
+        if (alreadyHasProduct) return;
+
+        List<String> chemicals = extractChemicalProductSteps(cure, 2);
+        for (String chemical : chemicals) {
+            if (steps.size() >= max) {
+                // Replace the last non-product step so a product recommendation still appears.
+                for (int i = steps.size() - 1; i >= 0; i--) {
+                    if (!looksLikeChemicalProductStep(steps.get(i))) {
+                        steps.set(i, chemical);
+                        return;
+                    }
+                }
+                return;
+            }
+            addStep(steps, chemical);
+        }
+    }
+
+    private static List<String> extractChemicalProductSteps(String text, int max) {
+        List<String> out = new ArrayList<>();
+        if (TextUtils.isEmpty(text) || max <= 0) return out;
+        String[] parts = text.split("[\\n\\r]+");
+        boolean inChemicalBlock = false;
+        for (String part : parts) {
+            if (out.size() >= max) break;
+            String raw = part == null ? "" : part.trim();
+            if (raw.isEmpty()) continue;
+            String lower = raw.toLowerCase(Locale.US);
+            if (lower.startsWith("chemical options")) {
+                inChemicalBlock = true;
+                continue;
+            }
+            if (inChemicalBlock && (lower.startsWith("how to apply") || lower.startsWith("what to do")
+                    || lower.startsWith("organic") || lower.startsWith("important"))) {
+                inChemicalBlock = false;
+            }
+            String cleaned = cleanStep(raw);
+            if (cleaned.length() < 12) continue;
+            if (inChemicalBlock || looksLikeChemicalProductStep(cleaned)) {
+                // Skip "do not use X" negatives as primary task titles.
+                String cleanedLower = cleaned.toLowerCase(Locale.US);
+                if (cleanedLower.startsWith("do not ") || cleanedLower.startsWith("never ")) continue;
+                addStep(out, cleaned);
+            }
+        }
+        return out;
+    }
+
+    private static boolean looksLikeChemicalProductStep(String step) {
+        if (TextUtils.isEmpty(step)) return false;
+        String t = step.toLowerCase(Locale.US);
+        return t.contains("amistar")
+                || t.contains("score 250")
+                || t.contains("ridomil")
+                || t.contains("proclaim")
+                || t.contains("match 050")
+                || t.contains("agrimek")
+                || t.contains("chlorothalonil")
+                || t.contains("mancozeb")
+                || t.contains("copper hydroxide")
+                || t.contains("copper oxychloride")
+                || t.contains("imidacloprid")
+                || t.contains("thiamethoxam")
+                || t.contains("emamectin")
+                || t.contains("lufenuron")
+                || t.contains("abamectin")
+                || t.contains("azoxystrobin")
+                || t.contains("difenoconazole")
+                || t.contains("metalaxyl");
     }
 
     private static String cleanStep(String raw) {
