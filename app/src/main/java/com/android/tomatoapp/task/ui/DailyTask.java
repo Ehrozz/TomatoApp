@@ -70,7 +70,7 @@ import com.android.tomatoapp.workprogram.data.ProgramHistory;
 
 public class DailyTask extends BaseBottomNavActivity {
 
-    private static final boolean UNLOCK_ALL_DATES = true; // DEMO: unlock all dates + advance AppClock
+    private static final boolean UNLOCK_ALL_DATES = false; // real-time: no demo unlock / AppClock advance
 
     private TextView cultivarNameHeader, dateHeader, taskSectionTitle, taskCountText;
     private ImageView cultivarImageHeader;

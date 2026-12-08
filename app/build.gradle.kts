@@ -15,7 +15,7 @@ plugins {
  */
 val versionMajor = 2
 val versionMinor = 0
-val versionPatch = 4
+val versionPatch = 5
 
 fun Project.buildNumberOrNull(): Int? {
     val fromEnv = System.getenv("BUILD_NUMBER")?.trim()?.takeIf { it.isNotEmpty() }
@@ -85,7 +85,7 @@ android {
             val versionName = variant.versionName
             
             // Simplified naming: TomatoApp_v1.0.0-alpha.apk
-            output.outputFileName = "TomatoAppDemo_v${versionName}.apk"
+            output.outputFileName = "TomatoApp_v${versionName}.apk"
         }
     }
     

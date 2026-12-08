@@ -81,7 +81,7 @@ public class Workprogram extends BaseBottomNavActivity {
 
     private static final String TAG = "Workprogram";
     private static final int DAILY_TASK_REQUEST = 4101;
-    private static final boolean UNLOCK_ALL_DATES = true; // DEMO: unlock all calendar dates
+    private static final boolean UNLOCK_ALL_DATES = false; // real-time: future dates stay locked
 
     private View cultivarCard;
     private Spinner cultivarSpinner;
