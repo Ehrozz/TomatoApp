@@ -1097,6 +1097,8 @@ public class AnalyticsActivity extends BaseBottomNavActivity {
         TextView estimatedHarvestDate = card.findViewById(R.id.estimatedHarvestDate);
         TextView costPerKg = card.findViewById(R.id.costPerKg);
         TextView actualYieldKg = card.findViewById(R.id.actualYieldKg);
+        TextView harvestIncomeView = card.findViewById(R.id.harvestIncome);
+        TextView actualNetIncomeView = card.findViewById(R.id.actualNetIncome);
         android.widget.ProgressBar programProgressBar = card.findViewById(R.id.programProgressBar);
         View programHeader = card.findViewById(R.id.programHeader);
         View programDetails = card.findViewById(R.id.programDetails);
@@ -1160,8 +1162,7 @@ public class AnalyticsActivity extends BaseBottomNavActivity {
             }
         }
         if (loggedExpenses != null) {
-            loggedExpenses.setText(String.format(Locale.getDefault(),
-                    "Logged to date: ₱%,.0f", finance.loggedToDate));
+            loggedExpenses.setVisibility(View.GONE);
         }
         if (completionRate != null) {
             completionRate.setText(String.format(Locale.getDefault(), "Completion: %.0f%%", program.completionRate));
@@ -1204,27 +1205,44 @@ public class AnalyticsActivity extends BaseBottomNavActivity {
         if (costPerKg != null) {
             costPerKg.setVisibility(View.GONE);
         }
-        if (actualYieldKg != null) {
-            if (program.totalYield > 0) {
-                actualYieldKg.setVisibility(View.VISIBLE);
-                FirebaseUser analyticsUser = FirebaseAuth.getInstance().getCurrentUser();
-                double harvestIncome = 0;
-                if (analyticsUser != null && program.id != null) {
-                    harvestIncome = LocalDataManager.getInstance(this)
-                            .sumLocalHarvestIncome(analyticsUser.getUid(), program.id);
+        if (program.totalYield > 0) {
+            FirebaseUser analyticsUser = FirebaseAuth.getInstance().getCurrentUser();
+            double harvestIncome = 0;
+            double loggedToDate = finance.loggedToDate;
+            if (analyticsUser != null && program.id != null) {
+                LocalDataManager ldm = LocalDataManager.getInstance(this);
+                harvestIncome = ldm.sumLocalHarvestIncome(analyticsUser.getUid(), program.id);
+                double localLogged = ldm.sumLocalDailyExpenses(analyticsUser.getUid(), program.id);
+                if (localLogged > 0) {
+                    loggedToDate = localLogged;
                 }
-                if (harvestIncome > 0) {
-                    actualYieldKg.setText(String.format(Locale.getDefault(),
-                            "Actual yield: %,.2f kg · Harvest income ₱%,.0f",
-                            program.totalYield, harvestIncome));
-                } else {
-                    actualYieldKg.setText(String.format(Locale.getDefault(),
-                            "Actual yield (kg): %,.2f", program.totalYield));
-                }
-            } else {
-                actualYieldKg.setVisibility(View.GONE);
             }
+            double actualNet = harvestIncome - Math.max(0, loggedToDate);
+            if (actualYieldKg != null) {
+                actualYieldKg.setVisibility(View.VISIBLE);
+                actualYieldKg.setText(String.format(Locale.getDefault(),
+                        "Actual yield: %,.2f kg", program.totalYield));
+            }
+            if (harvestIncomeView != null) {
+                harvestIncomeView.setVisibility(View.VISIBLE);
+                harvestIncomeView.setText(String.format(Locale.getDefault(),
+                        "Harvest income: ₱%,.0f", harvestIncome));
+            }
+            if (actualNetIncomeView != null) {
+                actualNetIncomeView.setVisibility(View.VISIBLE);
+                actualNetIncomeView.setText(String.format(Locale.getDefault(),
+                        "Net income: ₱%,.0f", actualNet));
+                int netColor = actualNet < 0
+                        ? card.getContext().getColor(R.color.tomato_red)
+                        : card.getContext().getColor(R.color.sidebar_dark_green);
+                actualNetIncomeView.setTextColor(netColor);
+            }
+        } else {
+            if (actualYieldKg != null) actualYieldKg.setVisibility(View.GONE);
+            if (harvestIncomeView != null) harvestIncomeView.setVisibility(View.GONE);
+            if (actualNetIncomeView != null) actualNetIncomeView.setVisibility(View.GONE);
         }
+        // Progress bar = this work program's ProgressCalculator completion (saved on the entity).
         if (programProgressBar != null) {
             programProgressBar.setProgress((int) Math.round(Math.max(0, Math.min(100, program.completionRate))));
         }

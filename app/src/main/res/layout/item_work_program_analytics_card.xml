@@ -131,7 +131,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Projected Expenses"
+                        android:text="Recorded Expenses"
                         android:textColor="@color/text_secondary"
                         android:textSize="10sp" />
 
@@ -180,7 +180,8 @@
                 android:text="Logged expenses: ₱0"
                 android:textColor="@color/text_primary"
                 android:textSize="12sp"
-                android:layout_marginTop="8dp" />
+                android:layout_marginTop="8dp"
+                android:visibility="gone" />
 
             <TextView
                 android:id="@+id/completionRate"
@@ -243,10 +244,32 @@
                 android:id="@+id/actualYieldKg"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Actual yield (kg): 0"
+                android:text="Actual yield: 0 kg"
                 android:textColor="@color/text_primary"
                 android:textSize="12sp"
-                android:layout_marginTop="8dp" />
+                android:layout_marginTop="8dp"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/harvestIncome"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Harvest income: ₱0"
+                android:textColor="@color/text_primary"
+                android:textSize="12sp"
+                android:layout_marginTop="4dp"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/actualNetIncome"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Net income: ₱0"
+                android:textColor="@color/sidebar_dark_green"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:layout_marginTop="4dp"
+                android:visibility="gone" />
 
             <LinearLayout
                 android:layout_width="match_parent"

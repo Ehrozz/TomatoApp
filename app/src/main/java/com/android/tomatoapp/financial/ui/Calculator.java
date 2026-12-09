@@ -1160,13 +1160,14 @@ public class Calculator extends BaseBottomNavActivity {
         summary.setPadding(0, 0, 0, dp(8));
         harvestLogsContainer.addView(summary);
 
+        // Oldest first so Pick 1 = first recorded harvest (not the latest).
         List<HarvestLogEntity> sorted = new ArrayList<>(harvestLogs);
         Collections.sort(sorted, (a, b) -> {
             String da = a.harvestDate != null ? a.harvestDate : "";
             String db = b.harvestDate != null ? b.harvestDate : "";
-            int byDate = db.compareTo(da);
+            int byDate = da.compareTo(db);
             if (byDate != 0) return byDate;
-            return Long.compare(b.timestamp, a.timestamp);
+            return Long.compare(a.timestamp, b.timestamp);
         });
 
         int pickNumber = 1;

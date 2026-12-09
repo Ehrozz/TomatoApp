@@ -508,13 +508,12 @@
                         android:textSize="12sp"
                         android:textStyle="bold" />
 
-                    <!-- Fixed-height chart: bars scroll inside MPAndroidChart so the ₱ axis stays visible. -->
+                    <!-- Height is set in code from bar count; avoid minHeight so few WPs can shrink. -->
                     <com.github.mikephil.charting.charts.HorizontalBarChart
                         android:id="@+id/expensesBarChart"
                         android:layout_width="match_parent"
-                        android:layout_height="320dp"
-                        android:layout_marginBottom="4dp"
-                        android:minHeight="320dp" />
+                        android:layout_height="180dp"
+                        android:layout_marginBottom="4dp" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 

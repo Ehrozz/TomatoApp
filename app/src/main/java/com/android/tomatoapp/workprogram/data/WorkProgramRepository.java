@@ -169,23 +169,17 @@ public class WorkProgramRepository {
                             entity.startingDate,
                             stats -> {
                                 if (stats != null) {
+                                    // Task counts still come from routine-log stats.
+                                    // Keep completionRate / phase bars from the work program
+                                    // (ProgressCalculator via saveProgress), not this alternate formula.
                                     entity.totalTasks = stats.totalTasks;
                                     entity.completedTasks = stats.completedTasks;
                                     entity.missedTasks = stats.missedTasks;
                                     entity.skippedTasks = stats.skippedTasks;
-                                    entity.completionRate = stats.completionRate;
                                     entity.adjustedIncome = entity.projectedIncome;
                                     entity.adjustedExpenses = entity.loggedExpenses > 0
                                             ? entity.loggedExpenses
                                             : entity.projectedExpenses;
-                                    double[] phaseRates = WorkProgramDataHelper.getPhaseCompletionRates(stats);
-                                    if (phaseRates.length >= 5) {
-                                        entity.phase1Completion = phaseRates[0];
-                                        entity.phase2Completion = phaseRates[1];
-                                        entity.phase3Completion = phaseRates[2];
-                                        entity.phase4Completion = phaseRates[3];
-                                        entity.phase5Completion = phaseRates[4];
-                                    }
                                 }
 
                                 if (remaining.decrementAndGet() == 0) {

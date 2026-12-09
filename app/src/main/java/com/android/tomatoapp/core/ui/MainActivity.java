@@ -126,8 +126,12 @@ public class MainActivity extends BaseBottomNavActivity {
     private List<String> expensesOverviewLabels = new ArrayList<>();
     private static final int EXPENSES_VISIBLE_BARS_COLLAPSED = 5;
     private static final int EXPENSES_VISIBLE_BARS_EXPANDED = 9;
-    private static final int EXPENSES_CHART_HEIGHT_COLLAPSED_DP = 320;
-    private static final int EXPENSES_CHART_HEIGHT_EXPANDED_DP = 440;
+    private static final int EXPENSES_CHART_HEIGHT_COLLAPSED_DP = 270;
+    private static final int EXPENSES_CHART_HEIGHT_EXPANDED_DP = 380;
+    /** Per-bar row height when fewer programs than the visible slot count. */
+    private static final int EXPENSES_ROW_HEIGHT_DP = 52;
+    /** Extra vertical space for ₱ axis labels + chart padding when few bars. */
+    private static final int EXPENSES_CHART_VERTICAL_PAD_DP = 72;
 
     private FusedLocationProviderClient fusedLocationClient;
     private static final int REQ_LOCATION = 2001;
@@ -1135,8 +1139,8 @@ public class MainActivity extends BaseBottomNavActivity {
 
         com.github.mikephil.charting.data.BarData barData =
                 new com.github.mikephil.charting.data.BarData(dataSet);
-        // Keep bar thickness readable even when many programs exist; height grows instead.
-        barData.setBarWidth(0.62f);
+        // Compact bars so WP rows stay tight and labels stay readable.
+        barData.setBarWidth(0.32f);
         expensesBarChart.setData(barData);
 
         expensesBarChart.getDescription().setEnabled(false);
@@ -1185,10 +1189,10 @@ public class MainActivity extends BaseBottomNavActivity {
         // Stretch plot area; reserve space for WP labels (left) and ₱ scale (top).
         expensesBarChart.setMinOffset(0f);
         final float density = getResources().getDisplayMetrics().density;
-        final float leftPad = Math.max(84f, longestLabelWidthDp(labels) + 8f) * density;
-        final float topPad = 28f * density;
+        final float leftPad = Math.max(104f, longestLabelWidthDp(labels) + 18f) * density;
+        final float topPad = 40f * density;
         final float sidePad = 8f * density;
-        expensesBarChart.setViewPortOffsets(leftPad, topPad, sidePad, 8f * density);
+        expensesBarChart.setViewPortOffsets(leftPad, topPad, sidePad, 10f * density);
 
         expensesOverviewBarCount = labels.size();
         applyExpensesOverviewViewport();
@@ -1224,7 +1228,8 @@ public class MainActivity extends BaseBottomNavActivity {
         valueAxis.setLabelCount(4, true);
         valueAxis.setPosition(YAxis.YAxisLabelPosition.OUTSIDE_CHART);
         valueAxis.setXOffset(2f);
-        valueAxis.setYOffset(0f);
+        // Pull ₱ labels slightly into the top pad so they are not clipped.
+        valueAxis.setYOffset(4f);
         valueAxis.setValueFormatter(new com.github.mikephil.charting.formatter.ValueFormatter() {
             @Override
             public String getFormattedValue(float value) {
@@ -1252,14 +1257,14 @@ public class MainActivity extends BaseBottomNavActivity {
         expensesBarChart.invalidate();
     }
 
-    /** Approximate dp width for the longest WP label so left gutter stays tight. */
+    /** Approximate dp width for the longest WP label so left gutter stays readable. */
     private static float longestLabelWidthDp(List<String> labels) {
         int longest = 0;
         for (String label : labels) {
             if (label != null && label.length() > longest) longest = label.length();
         }
-        // ~6.2dp per character at 10sp + small cushion.
-        return Math.min(140f, Math.max(72f, longest * 6.2f));
+        // ~6.6dp per character at 10sp + cushion so labels are not clipped.
+        return Math.min(160f, Math.max(88f, longest * 6.6f));
     }
 
     private static String formatExactPeso(float amount) {
@@ -1292,9 +1297,20 @@ public class MainActivity extends BaseBottomNavActivity {
 
         int dataBars = Math.max(0, expensesOverviewBarCount);
         float density = getResources().getDisplayMetrics().density;
-        int heightDp = expensesOverviewExpanded
-                ? EXPENSES_CHART_HEIGHT_EXPANDED_DP
-                : EXPENSES_CHART_HEIGHT_COLLAPSED_DP;
+        int visibleBars = expensesOverviewExpanded
+                ? EXPENSES_VISIBLE_BARS_EXPANDED
+                : EXPENSES_VISIBLE_BARS_COLLAPSED;
+        int heightDp;
+        if (expensesOverviewExpanded) {
+            heightDp = EXPENSES_CHART_HEIGHT_EXPANDED_DP;
+        } else if (dataBars > 0 && dataBars < EXPENSES_VISIBLE_BARS_COLLAPSED) {
+            // Fewer programs: shrink chart so rows don't stretch across the full card.
+            heightDp = Math.min(
+                    EXPENSES_CHART_HEIGHT_COLLAPSED_DP,
+                    EXPENSES_CHART_VERTICAL_PAD_DP + dataBars * EXPENSES_ROW_HEIGHT_DP);
+        } else {
+            heightDp = EXPENSES_CHART_HEIGHT_COLLAPSED_DP;
+        }
         int heightPx = Math.round(heightDp * density);
 
         ViewGroup.LayoutParams chartLp = expensesBarChart.getLayoutParams();
@@ -1303,9 +1319,6 @@ public class MainActivity extends BaseBottomNavActivity {
             expensesBarChart.setLayoutParams(chartLp);
         }
 
-        int visibleBars = expensesOverviewExpanded
-                ? EXPENSES_VISIBLE_BARS_EXPANDED
-                : EXPENSES_VISIBLE_BARS_COLLAPSED;
         boolean needsScroll = dataBars > visibleBars;
         boolean canExpand = dataBars > EXPENSES_VISIBLE_BARS_COLLAPSED;
         if (expensesOverviewHint != null) {
@@ -1344,10 +1357,12 @@ public class MainActivity extends BaseBottomNavActivity {
             // After reverse, highest index is at the top — start there.
             expensesBarChart.moveViewToX(Math.max(0, dataBars - visibleBars));
         } else {
+            // Fit viewport to actual bars so 1 WP is not stuck in the bottom of 5 empty slots.
             expensesBarChart.setDragEnabled(false);
-            expensesBarChart.fitScreen();
-            expensesBarChart.setVisibleXRangeMaximum(Math.max(1, dataBars));
-            expensesBarChart.setVisibleXRangeMinimum(Math.max(1, dataBars));
+            float range = Math.max(1f, dataBars);
+            expensesBarChart.setVisibleXRangeMaximum(range);
+            expensesBarChart.setVisibleXRangeMinimum(range);
+            expensesBarChart.moveViewToX(0f);
         }
     }
 

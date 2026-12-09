@@ -507,29 +507,70 @@ public class AnalyticsPdfExporter {
                     + "Projected Net Income = Projected Income - Projected Expenses (same as Finance). "
                     + "Money totals count saved programs only (" + saved + " of " + total + ").");
 
-            section("Work programs");
+            section("Production and Financial Inputs");
             beginTable(
-                    new String[] {"Work Program (Cultivar)", "Plants Planted", "Estimated Yield (kg)",
-                            "Estimated Harvest Date"},
-                    new float[] {280, 120, 140, 160},
-                    new int[] {ALIGN_LEFT, ALIGN_RIGHT, ALIGN_RIGHT, ALIGN_LEFT});
+                    new String[] {"Work Program (Cultivar)", "Season", "Plants Planted",
+                            "Fruits per Plant (fruits/plant)", "Fruit Weight (g/fruit)",
+                            "Expected Loss (%)", "Selling Price (₱/kg)"},
+                    new float[] {190, 75, 85, 110, 100, 90, 100},
+                    new int[] {ALIGN_LEFT, ALIGN_LEFT, ALIGN_RIGHT, ALIGN_RIGHT,
+                            ALIGN_RIGHT, ALIGN_RIGHT, ALIGN_RIGHT});
             for (WorkProgramEntity program : programs) {
                 if (program == null) continue;
                 row(new String[] {
                         programLabel(program),
+                        FinanceSummary.seasonName(program),
                         String.format(Locale.US, "%,d", program.plantCount),
-                        program.estimatedYieldKg > 0
-                                ? String.format(Locale.US, "%,.2f", program.estimatedYieldKg) : "n/a",
-                        day(program.estimatedHarvestDate)
+                        amount(program.afp),
+                        amount(program.awf),
+                        amount(program.financeLossPct),
+                        FinanceSummary.available(program.marketValue) ? peso(program.marketValue) : "n/a"
                 }, textPaint);
             }
 
-            section("Harvest logs (recorded picks)");
+            section("Projected Production and Financial Results");
+            beginTable(
+                    new String[] {"Work Program (Cultivar)", "Estimated Yield (kg)",
+                            "Projected Income (₱)", "Projected Expenses (₱)",
+                            "Projected Net Income (₱)", "Estimated Harvest Date"},
+                    new float[] {180, 100, 110, 110, 120, 110},
+                    new int[] {ALIGN_LEFT, ALIGN_RIGHT, ALIGN_RIGHT, ALIGN_RIGHT, ALIGN_RIGHT, ALIGN_LEFT});
+            for (WorkProgramEntity program : programs) {
+                if (program == null) continue;
+                FinanceSummary finance = FinanceSummary.of(program);
+                String incomeCell;
+                String expenseCell;
+                String profitCell;
+                if (finance.hasProfit()) {
+                    incomeCell = peso(program.projectedIncome);
+                    expenseCell = peso(program.projectedExpenses);
+                    profitCell = peso(program.projectedIncome - program.projectedExpenses);
+                } else {
+                    incomeCell = "Not saved";
+                    expenseCell = "Not saved";
+                    profitCell = "Not saved";
+                }
+                row(new String[] {
+                        programLabel(program),
+                        program.estimatedYieldKg > 0
+                                ? String.format(Locale.US, "%,.2f", program.estimatedYieldKg) : "n/a",
+                        incomeCell,
+                        expenseCell,
+                        profitCell,
+                        day(program.estimatedHarvestDate)
+                }, textPaint);
+            }
+            wrapped("Estimated yield (kg) = plants × fruits per plant × fruit weight (g) ÷ 1000 "
+                    + "× (1 - expected loss (%) ÷ 100).");
+
+            section("Actual Production and Financial Results");
             beginTable(
                     new String[] {"Work Program (Cultivar)", "Picks", "Actual Yield (kg)",
-                            "Harvest Income (₱)", "Net Income (₱)", "Last Harvest Date"},
-                    new float[] {180, 55, 100, 110, 120, 110},
-                    new int[] {ALIGN_LEFT, ALIGN_RIGHT, ALIGN_RIGHT, ALIGN_RIGHT, ALIGN_RIGHT, ALIGN_LEFT});
+                            "Harvest Income (₱)", "Net Income (₱)", "Yield per Hectare (kg/ha)",
+                            "Last Harvest Date"},
+                    new float[] {160, 45, 90, 100, 100, 110, 95},
+                    new int[] {ALIGN_LEFT, ALIGN_RIGHT, ALIGN_RIGHT, ALIGN_RIGHT,
+                            ALIGN_RIGHT, ALIGN_RIGHT, ALIGN_LEFT});
             FirebaseUser pdfUser = FirebaseAuth.getInstance().getCurrentUser();
             String pdfUid = pdfUser != null ? pdfUser.getUid() : null;
             LocalDataManager ldm = context != null
@@ -558,45 +599,14 @@ public class AnalyticsPdfExporter {
                                 ? String.format(Locale.US, "%,.2f", program.totalYield) : "n/a",
                         harvestIncome > 0 ? peso(harvestIncome) : "n/a",
                         FinanceSummary.available(actualNet) ? peso(actualNet) : "n/a",
+                        actualYieldPerHa(program),
                         day(lastHarvest)
                 }, textPaint);
             }
-            wrapped("Harvest income is the sum of recorded picks (kg × ₱/kg). "
+            wrapped("Harvest Income is the sum of recorded picks (kg × ₱/kg). "
                     + "Net Income = Harvest Income − logged expenses. "
-                    + "Last Harvest Date is the most recent recorded pick date. "
-                    + "Each pick also appears above daily expenses in Finance History.");
-
-            section("Assumptions behind the estimates");
-            beginTable(
-                    new String[] {"Work Program (Cultivar)", "Season", "Fruits per Plant (fruits/plant)",
-                            "Fruit Weight (g/fruit)", "Expected Loss (%)", "Selling Price (₱/kg)",
-                            "Yield per Hectare (kg/ha)"},
-                    new float[] {200, 80, 110, 100, 90, 100, 90},
-                    new int[] {ALIGN_LEFT, ALIGN_LEFT, ALIGN_RIGHT, ALIGN_RIGHT,
-                            ALIGN_RIGHT, ALIGN_RIGHT, ALIGN_RIGHT});
-            for (WorkProgramEntity program : programs) {
-                if (program == null) continue;
-                FinanceSummary finance = FinanceSummary.of(program);
-                row(new String[] {
-                        programLabel(program),
-                        FinanceSummary.seasonName(program),
-                        amount(program.afp),
-                        amount(program.awf),
-                        amount(program.financeLossPct),
-                        FinanceSummary.available(program.marketValue) ? peso(program.marketValue) : "n/a",
-                        FinanceSummary.available(finance.yieldPerHa)
-                                ? String.format(Locale.US, "%,.2f", finance.yieldPerHa) : "n/a"
-                }, textPaint);
-            }
-            wrapped("Estimated yield (kg) = plants × fruits per plant × fruit weight (g) ÷ 1000 × (1 - loss%)");
-
-            section("Definitions and units");
-            wrapped("Yield per hectare (kg/ha) is the yield used divided by the planted area.");
-            wrapped("Projected Net Income (PHP) is projected income minus projected expenses from the Finance Calculator, and it is available only for a program saved to Analytics.");
-            wrapped("Net Income (PHP) is harvest-log income minus logged expenses (or adjusted income/expenses when harvest totals were saved).");
-            wrapped("The expenses basis is Planned when planned expenses are at least the expenses logged to date, and Logged (over plan) when logged expenses are higher.");
-            wrapped("Estimated yield uses the Calculator formula, and actual yield is the recorded harvest; the actual harvest is the yield used when it is greater than zero.");
-            wrapped("Projected income and expenses stay the Calculator figures until the program is saved again in Finance.");
+                    + "Yield per Hectare uses actual yield ÷ planted area. "
+                    + "Last Harvest Date is the most recent recorded pick date.");
 
             document.finishPage(page);
         }
@@ -708,12 +718,23 @@ public class AnalyticsPdfExporter {
         }
 
         String programLabel(WorkProgramEntity program) {
-            return cultivar(program) + " · started " + day(program.startingDate);
+            return cultivar(program) + " - started " + day(program.startingDate);
         }
 
         String day(String value) {
             String iso = FinanceSummary.isoDay(value);
             return iso.isEmpty() ? "n/a" : iso;
+        }
+
+        /** Actual yield intensity for the Actual Results table. */
+        String actualYieldPerHa(WorkProgramEntity program) {
+            if (program.totalYield > 0 && program.areaSize > 0) {
+                return String.format(Locale.US, "%,.2f", program.totalYield / program.areaSize);
+            }
+            if (program.actualYield > 0) {
+                return String.format(Locale.US, "%,.2f", program.actualYield);
+            }
+            return "n/a";
         }
 
         String fit(String text, float width, TextPaint paint) {
