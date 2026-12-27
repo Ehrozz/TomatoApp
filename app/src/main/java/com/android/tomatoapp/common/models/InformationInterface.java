@@ -147,6 +147,7 @@ public class InformationInterface extends BaseBottomNavActivity {
                 {"Early Blight",                  "fungal"},
                 {"Late Blight",                   "fungal"},
                 {"Leaf Mold",                     "fungal"},
+                {"Septoria Leaf Spot",            "fungal"},
                 {"Tomato Yellow Leaf Curl Virus", "viral"},
                 {"Tomato Mosaic Virus",           "viral"},
                 {"Spider Mites",                  "pest"},

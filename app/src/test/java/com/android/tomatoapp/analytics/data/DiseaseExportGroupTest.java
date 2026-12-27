@@ -36,6 +36,30 @@ public class DiseaseExportGroupTest {
     }
 
     @Test
+    public void pestScansAreCountedAndCanBeTheTopIssue() {
+        DiseaseExportGroup group = new DiseaseExportGroup("p1", "Roma", "2026-01-01", 0.025);
+        group.rows.add(row("2026-11-01", "Nov 1", "Healthy", "Healthy Tomato", "80%"));
+        group.rows.add(row("2026-11-02", "Nov 2", "Pest", "Whiteflies", "90%"));
+        group.rows.add(row("2026-11-03", "Nov 3", "Pest", "Whiteflies", "85%"));
+        group.rows.add(row("2026-11-04", "Nov 4", "Disease", "Early Blight", "70%"));
+        group.rows.add(row("2026-11-05", "Nov 5", "Beneficial", "Lady Beetle (Likely Beneficial)", "88%"));
+
+        assertEquals(2, group.countByStatus("Pest"));
+        assertEquals(1, group.countByStatus("Beneficial"));
+        assertEquals("Whiteflies", group.topIssue());
+        String summary = group.summaryLine();
+        assertTrue(summary.contains("Scans: 5 (1 healthy, 1 infected, 2 pest, 1 beneficial)"));
+        assertTrue(summary.contains("Top issue: Whiteflies (2)"));
+    }
+
+    @Test
+    public void beneficialAloneIsNotAnIssue() {
+        DiseaseExportGroup group = new DiseaseExportGroup("p1", "Roma", "2026-01-01", 0.025);
+        group.rows.add(row("2026-11-05", "Nov 5", "Beneficial", "Lady Beetle (Likely Beneficial)", "88%"));
+        assertEquals("none", group.topIssue());
+    }
+
+    @Test
     public void noIssueWhenEveryScanIsHealthyOrUnconfirmed() {
         DiseaseExportGroup group = new DiseaseExportGroup("", "Unlinked scans", "N/A", 0);
         group.rows.add(row("2026-11-01", "Nov 1", "Healthy", "Healthy Tomato", "99%"));

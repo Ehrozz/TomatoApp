@@ -30,18 +30,21 @@
                 android:paddingBottom="24dp">
 
                 <!-- ===== HERO IMAGE ===== -->
+                <!-- The whole photo is shown (fit center) so detection boxes can be drawn on it.
+                     The bottom strip is kept free for the context text. -->
                 <RelativeLayout
                     android:layout_width="match_parent"
-                    android:layout_height="260dp">
+                    android:layout_height="320dp"
+                    android:background="#1F2933">
 
-                    <ImageView
+                    <com.android.tomatoapp.detection.ui.BoxedImageView
                         android:id="@+id/detectionImage"
                         android:layout_width="match_parent"
                         android:layout_height="match_parent"
-                        android:scaleType="centerCrop"
+                        android:layout_marginBottom="44dp"
+                        android:scaleType="fitCenter"
                         android:src="@drawable/ic_launcher_foreground"
-                        android:contentDescription="Detected image"
-                        android:background="@color/divider" />
+                        android:contentDescription="Detected image with detection boxes" />
 
                     <!-- Gradient overlay at bottom of image -->
                     <View
@@ -86,10 +89,13 @@
                             android:id="@+id/identifyViewText"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Plant Monitor Scan"
+                            android:text="Scan"
                             android:textColor="@color/white"
-                            android:textSize="11sp"
-                            android:alpha="0.8" />
+                            android:textSize="12sp"
+                            android:shadowColor="#CC000000"
+                            android:shadowDx="0"
+                            android:shadowDy="1"
+                            android:shadowRadius="3" />
 
                         <TextView
                             android:id="@+id/detectionContextInfo"
@@ -97,7 +103,10 @@
                             android:layout_height="wrap_content"
                             android:textColor="@color/white"
                             android:textSize="11sp"
-                            android:alpha="0.8" />
+                            android:shadowColor="#CC000000"
+                            android:shadowDx="0"
+                            android:shadowDy="1"
+                            android:shadowRadius="3" />
                     </LinearLayout>
                 </RelativeLayout>
 

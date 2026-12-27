@@ -406,6 +406,7 @@ public class DetectionHistoryActivity extends BaseBottomNavActivity {
                         intent.putExtra("accuracy", currentEntry.optString("accuracy", "0%"));
                         intent.putExtra("topPredictions", currentEntry.optString("topPredictions", ""));
                         intent.putExtra("confidenceWarning", currentEntry.optString("confidenceWarning", ""));
+                        intent.putExtra("boxes", currentEntry.optString("boxes", ""));
                         intent.putExtra("detectionCultivar", currentEntry.optString("cultivar", getString(R.string.detection_cultivar_unspecified)));
                         intent.putExtra("detectionPhase", currentEntry.optInt("phase", 0));
                         intent.putExtra("programId", currentEntry.optString("programId", ""));

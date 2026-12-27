@@ -3,6 +3,7 @@ package com.android.tomatoapp.detection.data;
 import android.text.TextUtils;
 
 import com.android.tomatoapp.common.models.DiseaseData;
+import com.android.tomatoapp.detection.DetectionThresholds;
 import com.android.tomatoapp.detection.utils.ScanResultReader;
 
 import java.text.SimpleDateFormat;
@@ -16,12 +17,15 @@ import java.util.UUID;
 /**
  * Builds Daily Task follow-ups from a linked scan result.
  * Callers should ask the user before saving; below
- * {@link #MIN_TASK_CONFIDENCE_PERCENT}% confidence should confirm again.
+ * {@link #MIN_TASK_CONFIDENCE_PERCENT}% detection score should confirm again.
  */
 public final class DetectionActionGenerator {
 
-    /** Confidence at or above this can add tasks after a single Yes; below needs an extra "are you sure?". */
-    public static final float MIN_TASK_CONFIDENCE_PERCENT = 80f;
+    /**
+     * A detection score at or above this can add tasks after a single Yes; below it needs an
+     * extra "are you sure?". The value lives in {@link DetectionThresholds}.
+     */
+    public static final float MIN_TASK_CONFIDENCE_PERCENT = DetectionThresholds.TASK_SURE_BELOW_PERCENT;
 
     private DetectionActionGenerator() {}
 
@@ -464,6 +468,7 @@ public final class DetectionActionGenerator {
                     || t.contains("miner") || t.contains("melon")) {
                 days = 5;
             } else if (t.contains("late blight") || t.contains("early blight")
+                    || t.contains("septoria")
                     || t.contains("leaf mold") || t.contains("anthracnose")
                     || t.contains("bacterial")) {
                 days = 7;

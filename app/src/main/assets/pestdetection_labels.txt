@@ -1,0 +1,6 @@
+aphids
+flea_beetles
+fruitworm
+lady_beetle
+melon_flies
+whiteflies

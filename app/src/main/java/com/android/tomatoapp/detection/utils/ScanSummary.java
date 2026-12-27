@@ -127,7 +127,8 @@ public final class ScanSummary {
         String line = ScanResultReader.ripenessLine(description);
         if (line.isEmpty()) return "";
         String lower = line.toLowerCase(Locale.ROOT);
-        if (lower.contains("not confirmed") || lower.contains("possibly") || lower.contains("unsure")) {
+        if (lower.contains("not confirmed") || lower.contains("possibly") || lower.contains("unsure")
+                || lower.contains("not determined")) {
             return "";
         }
         int marker = lower.indexOf("ripeness:");

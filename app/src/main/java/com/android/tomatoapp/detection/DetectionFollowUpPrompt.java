@@ -26,7 +26,7 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Shared Yes / low-confidence Sure flow before saving scan-generated Daily Tasks.
+ * Shared Yes / low-detection-score Sure flow before saving scan-generated Daily Tasks.
  * On accept, marks the scan immediately so Plant Monitoring hides "Add scan tasks"
  * even if the user leaves before the async save finishes; clears the mark if save fails.
  */
@@ -141,7 +141,8 @@ public final class DetectionFollowUpPrompt {
     }
 
     /**
-     * Shows add-to-work-program confirmation; below 80% asks again before saving.
+     * Shows add-to-work-program confirmation; a detection score below
+     * {@link DetectionActionGenerator#MIN_TASK_CONFIDENCE_PERCENT}% asks again before saving.
      *
      * @param silentIfEmpty when true, do nothing if no tasks would be generated
      *                      (fresh Detection Results). When false, toast why it cannot add.
@@ -215,10 +216,11 @@ public final class DetectionFollowUpPrompt {
             return;
         }
         float pct = DetectionActionGenerator.parseConfidencePercent(accuracy);
-        String pctLabel = String.format(Locale.US, "%.0f%%", pct);
+        // One decimal, so a score like 69.6% is not shown as "70%" next to "below 70%".
+        String pctLabel = String.format(Locale.US, "%.1f%%", pct);
         new AlertDialog.Builder(activity)
-                .setTitle("Low confidence")
-                .setMessage("Model confidence is " + pctLabel
+                .setTitle("Low detection score")
+                .setMessage("The detection score is " + pctLabel
                         + " (below "
                         + String.format(Locale.US, "%.0f%%",
                         DetectionActionGenerator.MIN_TASK_CONFIDENCE_PERCENT)

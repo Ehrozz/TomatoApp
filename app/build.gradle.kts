@@ -13,9 +13,9 @@ plugins {
  * - environment variable: BUILD_NUMBER
  * - Gradle property: -PbuildNumber=123
  */
-val versionMajor = 2
+val versionMajor = 3
 val versionMinor = 0
-val versionPatch = 5
+val versionPatch = 0
 
 fun Project.buildNumberOrNull(): Int? {
     val fromEnv = System.getenv("BUILD_NUMBER")?.trim()?.takeIf { it.isNotEmpty() }
@@ -158,10 +158,6 @@ dependencies {
 
     // Location services for fetching device location (weather)
     implementation("com.google.android.gms:play-services-location:21.3.0")
-
-    // ML Kit subject segmentation for the in-memory ROI. Requires API 24+; minSdk is 26.
-    // https://developers.google.com/ml-kit/vision/subject-segmentation/android
-    implementation("com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1")
 
     // Room (for local WorkProgram storage)
     implementation("androidx.room:room-runtime:2.6.1")

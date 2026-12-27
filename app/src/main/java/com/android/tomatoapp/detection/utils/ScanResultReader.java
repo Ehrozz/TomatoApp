@@ -53,8 +53,25 @@ public final class ScanResultReader {
         if (isInfectiousDisease(title)) return Kind.DISEASE;
         if (name.contains("rotten")) return Kind.ROTTEN;
         if (name.contains("healthy")) return Kind.HEALTHY;
+        if (isPestTitle(name)) return Kind.PEST;
         if (isDisorderTitle(name)) return Kind.DISORDER;
         return Kind.UNKNOWN;
+    }
+
+    /**
+     * Insect and worm results from the pest model, and "worm" from the fruit-condition model.
+     * Lady beetles are handled before this and never reach it.
+     */
+    public static boolean isPestTitle(String title) {
+        String name = lower(title);
+        return name.contains("aphid")
+                || name.contains("flea beetle")
+                || name.contains("fruit worm")
+                || name.contains("fruitworm")
+                || name.contains("melon fly")
+                || name.contains("whitefl")
+                || name.contains("leaf miner")
+                || name.equals("worms");
     }
 
     /**
@@ -87,6 +104,7 @@ public final class ScanResultReader {
         String line = lower(conditionLine(description));
         return line.startsWith("condition: possibly")
                 || line.startsWith("condition: unsure between")
+                || line.startsWith("condition: unconfirmed")
                 || line.contains("did not recognize");
     }
 
@@ -97,6 +115,7 @@ public final class ScanResultReader {
                 || name.contains("bacterial spot")
                 || name.contains("early blight")
                 || name.contains("late blight")
+                || name.contains("septoria")
                 || name.contains("leaf mold")
                 || name.contains("yellow leaf curl")
                 || name.contains("leaf curl virus");

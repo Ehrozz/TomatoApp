@@ -773,7 +773,10 @@ public class AnalyticsActivity extends BaseBottomNavActivity {
             case DISEASE:
                 return R.color.tomato_red;
             case DISORDER:
+            case PEST:
                 return R.color.warm_orange;
+            case BENEFICIAL:
+                return R.color.fresh_green;
             default:
                 return R.color.muted;
         }
@@ -877,6 +880,7 @@ public class AnalyticsActivity extends BaseBottomNavActivity {
         intent.putExtra("accuracy", entry.optString("accuracy", "0%"));
         intent.putExtra("topPredictions", entry.optString("topPredictions", ""));
         intent.putExtra("confidenceWarning", entry.optString("confidenceWarning", ""));
+        intent.putExtra("boxes", entry.optString("boxes", ""));
         intent.putExtra("detectionCultivar", entry.optString("cultivar", getString(R.string.detection_cultivar_unspecified)));
         intent.putExtra("detectionPhase", entry.optInt("phase", 0));
         startActivity(intent);

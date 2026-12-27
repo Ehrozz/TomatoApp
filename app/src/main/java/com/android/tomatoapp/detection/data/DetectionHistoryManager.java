@@ -106,6 +106,30 @@ public class DetectionHistoryManager {
                                   String programId,
                                   String topPredictions,
                                   String confidenceWarning) {
+        addHistory(context, imageUri, title, accuracy, description, symptoms, cause, cure,
+                prevention, pestTitle, pestDescription, pestImageUri, cultivar, phase,
+                programId, topPredictions, confidenceWarning, "");
+    }
+
+    /** Same as above, plus the detection boxes (see ScanBox.encode) saved with the scan. */
+    public static void addHistory(Context context,
+                                  String imageUri,
+                                  String title,
+                                  String accuracy,
+                                  String description,
+                                  String symptoms,
+                                  String cause,
+                                  String cure,
+                                  String prevention,
+                                  String pestTitle,
+                                  String pestDescription,
+                                  String pestImageUri,
+                                  String cultivar,
+                                  int phase,
+                                  String programId,
+                                  String topPredictions,
+                                  String confidenceWarning,
+                                  String boxes) {
 
         FirebaseUser currentUser = FirebaseAuth.getInstance().getCurrentUser();
         if (currentUser == null) {
@@ -134,6 +158,7 @@ public class DetectionHistoryManager {
             entry.put("programId", programId != null ? programId : "");
             entry.put("topPredictions", topPredictions != null ? topPredictions : "");
             entry.put("confidenceWarning", confidenceWarning != null ? confidenceWarning : "");
+            entry.put("boxes", boxes != null ? boxes : "");
 
             appendToUserPrefs(context, userId, entry);
         } catch (JSONException e) {
@@ -156,7 +181,9 @@ public class DetectionHistoryManager {
                 pestImageUri,
                 timestamp,
                 cultivar,
-                phase
+                phase,
+                boxes != null ? boxes : "",
+                topPredictions != null ? topPredictions : ""
         );
     }
 
@@ -292,6 +319,9 @@ public class DetectionHistoryManager {
                         match.phase,
                         System.currentTimeMillis()
                 );
+                // The lady beetle answer only changes the text; the boxes stay with the scan.
+                updated.boxes = match.boxes;
+                updated.topPredictions = match.topPredictions;
                 db.detectionHistoryDao().insert(updated);
             });
         } catch (Exception e) {
@@ -393,6 +423,8 @@ public class DetectionHistoryManager {
                     entry.optInt("phase", 0),
                     System.currentTimeMillis()
             );
+            entity.boxes = entry.optString("boxes", "");
+            entity.topPredictions = entry.optString("topPredictions", "");
             runDb(context, db -> db.detectionHistoryDao().insert(entity));
         } catch (Exception e) {
             Log.e(TAG, "Error inserting detection history from JSON", e);
@@ -521,6 +553,9 @@ public class DetectionHistoryManager {
         entry.put("cultivar", entity.cultivar);
         entry.put("phase", entity.phase);
         entry.put("programId", entity.programId != null ? entity.programId : "");
+        // Null for scans saved before boxes existed; readers treat that as "no boxes".
+        entry.put("boxes", entity.boxes != null ? entity.boxes : "");
+        entry.put("topPredictions", entity.topPredictions != null ? entity.topPredictions : "");
         return entry;
     }
 }

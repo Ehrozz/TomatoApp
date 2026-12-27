@@ -78,7 +78,7 @@ public class DiseaseExportGroup {
         return n == 0 ? 0 : sum / n;
     }
 
-    /** Most frequent disease, disorder, or rotten result. "none" when there is no issue. */
+    /** Most frequent disease, disorder, pest, or rotten result. "none" when there is no issue. */
     public String topIssue() {
         String name = topIssueName();
         return name == null ? "none" : name;
@@ -111,7 +111,9 @@ public class DiseaseExportGroup {
         appendCount(parts, countByStatus("Healthy"), "healthy");
         appendCount(parts, countByStatus("Disease"), "infected");
         appendCount(parts, countByStatus("Disorder"), "disorder");
+        appendCount(parts, countByStatus("Pest"), "pest");
         appendCount(parts, countByStatus("Rotten"), "rotten");
+        appendCount(parts, countByStatus("Beneficial"), "beneficial");
         appendCount(parts, countByStatus("Unconfirmed"), "unconfirmed");
         appendCount(parts, countByStatus("Uncertain"), "uncertain");
         String counts = parts.length() == 0 ? "" : " (" + parts + ")";
@@ -147,7 +149,8 @@ public class DiseaseExportGroup {
     private Map<String, Integer> issueCounts() {
         Map<String, Integer> counts = new LinkedHashMap<>();
         for (Row r : rows) {
-            if (!"Disease".equals(r.status) && !"Disorder".equals(r.status) && !"Rotten".equals(r.status)) {
+            if (!"Disease".equals(r.status) && !"Disorder".equals(r.status)
+                    && !"Rotten".equals(r.status) && !"Pest".equals(r.status)) {
                 continue;
             }
             String name = r.disease == null || r.disease.trim().isEmpty() ? "Unknown" : r.disease;

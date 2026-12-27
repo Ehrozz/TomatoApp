@@ -62,4 +62,15 @@
     <color name="green_text">#1B5E20</color>
     <color name="orange_text">#B45309</color>
     <color name="purple_text">#9C27B0</color>
+
+    <!-- Prepare image (manual crop) screen -->
+    <color name="prepare_bar">#A8C2AB</color>
+    <color name="prepare_bar_text">#13261A</color>
+    <color name="prepare_bg">#0E1712</color>
+    <color name="prepare_panel">#17231C</color>
+    <color name="prepare_accent">#A8C2AB</color>
+    <color name="prepare_text">#E8F0EA</color>
+    <color name="prepare_text_dim">#9AA79E</color>
+    <color name="prepare_good">#3DBE5A</color>
+    <color name="prepare_warn">#F0A030</color>
 </resources>

@@ -1105,6 +1105,8 @@ public class LocalDataManager {
                                 entry.optInt("phase", 0),
                                 System.currentTimeMillis()
                         );
+                        entity.boxes = entry.optString("boxes", "");
+                        entity.topPredictions = entry.optString("topPredictions", "");
                         database.detectionHistoryDao().insert(entity);
                     } catch (Exception e) {
                         Log.e(TAG, "Error migrating detection history entry", e);
@@ -1272,6 +1274,18 @@ public class LocalDataManager {
                                      String symptoms, String cause, String cure,
                                      String prevention, String pestTitle, String pestDescription,
                                      String pestImageUri, long timestamp, String cultivar, int phase) {
+        saveDetectionHistory(userId, programId, imageUri, disease, accuracy, description,
+                symptoms, cause, cure, prevention, pestTitle, pestDescription, pestImageUri,
+                timestamp, cultivar, phase, "", "");
+    }
+
+    /** Same as above, plus the detection boxes and the "other detections" text for the scan. */
+    public void saveDetectionHistory(String userId, String programId, String imageUri,
+                                     String disease, String accuracy, String description,
+                                     String symptoms, String cause, String cure,
+                                     String prevention, String pestTitle, String pestDescription,
+                                     String pestImageUri, long timestamp, String cultivar, int phase,
+                                     String boxes, String topPredictions) {
         executorService.execute(() -> {
             try {
                 String id = imageUri + "_" + timestamp;
@@ -1295,6 +1309,8 @@ public class LocalDataManager {
                         phase,
                         System.currentTimeMillis()
                 );
+                entity.boxes = boxes != null ? boxes : "";
+                entity.topPredictions = topPredictions != null ? topPredictions : "";
                 database.detectionHistoryDao().insert(entity);
                 Log.d(TAG, "Saved detection history to local database");
             } catch (Exception e) {

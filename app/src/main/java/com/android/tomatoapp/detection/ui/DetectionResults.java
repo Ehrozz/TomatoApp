@@ -2,9 +2,7 @@ package com.android.tomatoapp.detection.ui;
 
 import android.content.Intent;
 import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.graphics.Typeface;
-import android.net.Uri;
 import android.os.Bundle;
 import android.text.TextUtils;
 import android.util.Log;
@@ -12,12 +10,10 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import androidx.activity.EdgeToEdge;
 import androidx.core.content.ContextCompat;
-import androidx.core.content.FileProvider;
 
 import com.android.tomatoapp.R;
 import com.android.tomatoapp.common.models.DiseaseData;
@@ -26,19 +22,21 @@ import com.android.tomatoapp.core.database.AppDatabase;
 import com.android.tomatoapp.core.network.LocalDataManager;
 import com.android.tomatoapp.core.ui.BaseBottomNavActivity;
 import com.android.tomatoapp.detection.DetectionFollowUpPrompt;
+import com.android.tomatoapp.detection.DetectionThresholds;
+import com.android.tomatoapp.detection.ScanBox;
 import com.android.tomatoapp.detection.data.DetectionHistoryManager;
 import com.android.tomatoapp.detection.utils.ScanResultReader;
 import com.android.tomatoapp.detection.utils.ScanSummary;
+import com.android.tomatoapp.detection.yolo.UprightImageLoader;
 import com.android.tomatoapp.monitoring.data.PlantMonitoringEntity;
 import com.android.tomatoapp.monitoring.data.PlantMonitoringRepository;
+import com.android.tomatoapp.settings.data.SettingsPreferences;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.card.MaterialCardView;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.database.FirebaseDatabase;
 
-import java.io.File;
-import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -57,7 +55,7 @@ public class DetectionResults extends BaseBottomNavActivity {
     private TextView confidenceWarningText;
     private TextView badgeNumber;
     private TextView recommendation1, recommendation2, recommendation3;
-    private ImageView detectionImage;
+    private BoxedImageView detectionImage;
 
     private String currentTitle;
     private String currentDescription;
@@ -122,7 +120,8 @@ public class DetectionResults extends BaseBottomNavActivity {
             // Set image with proper error handling
             imageUriStr = intent.getStringExtra("imageUri");
             if (imageUriStr != null && !imageUriStr.isEmpty()) {
-                loadImageFromUri(imageUriStr);
+                // Entries saved before boxes existed have no "boxes" extra and show the photo only.
+                loadImageFromUri(imageUriStr, ScanBox.decode(intent.getStringExtra("boxes")));
             } else {
                 // Set default image if no URI provided
                 detectionImage.setImageResource(R.mipmap.ic_logo);
@@ -143,16 +142,6 @@ public class DetectionResults extends BaseBottomNavActivity {
                     }
                 });
             }).start();
-
-            // Set identify view text (could include timestamp or ID)
-            String identifyText = intent.getStringExtra("identifyView");
-            if (identifyText != null && !identifyText.isEmpty()) {
-                identifyViewText.setText(identifyText);
-            } else {
-                // Generate a simple ID based on timestamp
-                long timestamp = System.currentTimeMillis();
-                identifyViewText.setText(String.format(Locale.getDefault(), "Identify View, %d", (timestamp % 10000)));
-            }
 
             String detectionCultivar = intent.getStringExtra("detectionCultivar");
             int detectionPhase = intent.getIntExtra("detectionPhase", 0);
@@ -220,6 +209,7 @@ public class DetectionResults extends BaseBottomNavActivity {
             ScanSummary summary = ScanSummary.of(title, description, accuracy);
             boolean fruitScan = "Fruit".equals(summary.scanType);
             boolean leafScan = "Leaf".equals(summary.scanType);
+            identifyViewText.setText(scanCaption(summary.scanType));
             boolean ladyBeetle = ScanResultReader.isLadyBeetle(summary.normalizedTitle);
             ScanResultReader.Kind kind = summary.kind;
             colorScoreTag(kind);
@@ -280,13 +270,17 @@ public class DetectionResults extends BaseBottomNavActivity {
                         summary.normalizedTitle, description));
             } else if (ladyBeetle) {
                 String accLabel = accuracy != null && !accuracy.isEmpty() ? accuracy : "—";
-                finding2.setText("Model confidence it is a lady beetle: " + accLabel);
+                finding2.setText("Detection score for lady beetle: " + accLabel);
                 setFinding3("");
                 setupLadyBeetleCheckCard(ScanResultReader.ladyState(summary.normalizedTitle));
             } else {
                 String ripeness2 = intent.getStringExtra("ripeness");
+                String countLine = lineStartingWith(description, "count:");
                 if (ripeness2 != null && !ripeness2.isEmpty()) {
                     finding2.setText("Fruit ripeness: " + ripeness2);
+                } else if (!countLine.isEmpty()) {
+                    // Pest scans: "Count: at least N" for the headline pest.
+                    finding2.setText(countLine);
                 } else if (cause != null && !cause.isEmpty()) {
                     finding2.setText(cause);
                 } else {
@@ -371,28 +365,30 @@ public class DetectionResults extends BaseBottomNavActivity {
             StringBuilder accuracyText = new StringBuilder();
             if (acc != null && !acc.isEmpty()) {
                 try {
-                    float accuracyValue = Float.parseFloat(acc.replace("%", "").trim());
-                    String confidenceLevel;
-                    if (accuracyValue >= 80) {
-                        confidenceLevel = "🟢 High Confidence";
-                    } else if (accuracyValue >= 50) {
-                        confidenceLevel = "🟡 Medium Confidence";
+                    float scorePercent = Float.parseFloat(acc.replace("%", "").trim());
+                    String level;
+                    if (scorePercent >= DetectionThresholds.HIGH_SCORE_PERCENT) {
+                        level = "🟢 High detection score";
+                    } else if (scorePercent >= DetectionThresholds.MEDIUM_SCORE_PERCENT) {
+                        level = "🟡 Medium detection score";
                     } else {
-                        confidenceLevel = "🔴 Low Confidence";
+                        level = "🔴 Low detection score";
                     }
-                    accuracyText.append(confidenceLevel).append("\n");
+                    accuracyText.append(level).append("\n");
                 } catch (NumberFormatException e) {
                     // Ignore parsing errors
                 }
             }
             if (ladyBeetle) {
-                accuracyText.append("\nModel confidence it is a lady beetle: ")
+                accuracyText.append("\nDetection score for lady beetle: ")
                         .append(acc != null ? acc : "N/A");
             } else {
-                accuracyText.append("\nDetection Accuracy: ").append(acc != null ? acc : "N/A");
+                accuracyText.append("\nDetection score: ").append(acc != null ? acc : "N/A");
             }
+            accuracyText.append("\nThis is the model's score for the box, not a probability that "
+                    + "the result is correct.");
             if (topPredictions != null && !topPredictions.isEmpty()) {
-                accuracyText.append("\n\n📊 Top Predictions:\n").append(topPredictions);
+                accuracyText.append("\n\n📊 Other detections:\n").append(topPredictions);
             }
             detectionAccuracy.setText(accuracyText.toString());
         }
@@ -411,6 +407,24 @@ public class DetectionResults extends BaseBottomNavActivity {
         }
     }
 
+    /**
+     * Caption under the photo: the scan type and the day the scan was made, for example
+     * "Fruit scan · Dec 21, 2026". The date is the one saved with the scan, so it stays the same
+     * when the scan is reopened from history.
+     */
+    private String scanCaption(String scanType) {
+        String type = TextUtils.isEmpty(scanType) ? "Scan" : scanType + " scan";
+        String date = DetectionHistoryManager.getScanDate(this, imageUriStr);
+        if (TextUtils.isEmpty(date)) return type;
+        try {
+            date = SettingsPreferences.getDateFormatInstance(this)
+                    .format(SettingsPreferences.getDateParseFormat().parse(date));
+        } catch (java.text.ParseException | RuntimeException ignored) {
+            // Keep the raw scan date when it cannot be parsed.
+        }
+        return type + " · " + date;
+    }
+
     @Override
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
@@ -419,7 +433,7 @@ public class DetectionResults extends BaseBottomNavActivity {
 
     /**
      * After a fresh linked scan: ask before creating Daily Task follow-ups.
-     * Below 80% confidence, Yes requires a second confirmation.
+     * Below a 70% detection score, Yes requires a second confirmation.
      */
     private void maybeOfferAddTasksToWorkProgram() {
         if (TextUtils.isEmpty(programId) || TextUtils.isEmpty(imageUriStr)) {
@@ -710,7 +724,7 @@ public class DetectionResults extends BaseBottomNavActivity {
         colorScoreTag(ScanResultReader.kindFromTitle(title));
         String accLabel = accuracyExtra != null && !accuracyExtra.isEmpty() ? accuracyExtra : "—";
         if (finding2 != null) {
-            finding2.setText("Model confidence it is a lady beetle: " + accLabel);
+            finding2.setText("Detection score for lady beetle: " + accLabel);
         }
         setFinding3("");
     }
@@ -891,98 +905,45 @@ public class DetectionResults extends BaseBottomNavActivity {
     }
 
     /**
-     * Load image from URI with proper error handling for FileProvider and file:// URIs
+     * First line of the description that starts with the prefix (case-insensitive), or empty.
+     * Used for the pest "Count: at least N" line.
      */
-    private void loadImageFromUri(String imageUriStr) {
-        try {
-            // Handle plain file paths (no scheme)
-            if (imageUriStr != null && !imageUriStr.contains("://")) {
-                File file = new File(imageUriStr);
-                if (file.exists()) {
-                    try {
-                        // Try to convert to FileProvider URI if it's in app's external files
-                        File externalFilesDir = getExternalFilesDir(null);
-                        if (externalFilesDir != null && imageUriStr.contains(externalFilesDir.getAbsolutePath())) {
-                            Uri fileProviderUri = FileProvider.getUriForFile(
-                                this,
-                                getPackageName() + ".provider",
-                                file
-                            );
-                            detectionImage.setImageURI(fileProviderUri);
-                            return;
-                        } else {
-                            // Direct file path
-                            Bitmap bitmap = BitmapFactory.decodeFile(imageUriStr);
-                            if (bitmap != null) {
-                                detectionImage.setImageBitmap(bitmap);
-                                return;
-                            }
-                        }
-                    } catch (Exception e) {
-                        Log.e(TAG, "Error loading image from file path", e);
-                    }
-                }
-            }
-            
-            Uri imageUri = Uri.parse(imageUriStr);
-            
-            // Handle FileProvider URIs (content://)
-            if ("content".equals(imageUri.getScheme())) {
-                try {
-                    InputStream inputStream = getContentResolver().openInputStream(imageUri);
-                    if (inputStream != null) {
-                        Bitmap bitmap = BitmapFactory.decodeStream(inputStream);
-                        if (bitmap != null) {
-                            detectionImage.setImageBitmap(bitmap);
-                            inputStream.close();
-                            return;
-                        }
-                        inputStream.close();
-                    }
-                } catch (Exception e) {
-                    Log.e(TAG, "Error loading image from content URI", e);
-                }
-            }
-            
-            // Handle file:// URIs
-            if ("file".equals(imageUri.getScheme())) {
-                try {
-                    String filePath = imageUri.getPath();
-                    if (filePath != null) {
-                        File file = new File(filePath);
-                        if (file.exists()) {
-                            // Try to convert to FileProvider URI if it's in app's external files
-                            File externalFilesDir = getExternalFilesDir(null);
-                            if (externalFilesDir != null && filePath.contains(externalFilesDir.getAbsolutePath())) {
-                                Uri fileProviderUri = FileProvider.getUriForFile(
-                                    this,
-                                    getPackageName() + ".provider",
-                                    file
-                                );
-                                detectionImage.setImageURI(fileProviderUri);
-                                return;
-                            } else {
-                                // Direct file path
-                                Bitmap bitmap = BitmapFactory.decodeFile(filePath);
-                                if (bitmap != null) {
-                                    detectionImage.setImageBitmap(bitmap);
-                                    return;
-                                }
-                            }
-                        }
-                    }
-                } catch (Exception e) {
-                    Log.e(TAG, "Error loading image from file URI", e);
-                }
-            }
-            
-            // Try direct URI loading as fallback
-            detectionImage.setImageURI(imageUri);
-        } catch (Exception e) {
-            Log.e(TAG, "Error loading image", e);
-            // Set default image on error
-            detectionImage.setImageResource(R.mipmap.ic_logo);
+    private static String lineStartingWith(String text, String prefix) {
+        if (text == null) return "";
+        for (String line : text.split("\n")) {
+            String trimmed = line.trim();
+            if (trimmed.toLowerCase(Locale.ROOT).startsWith(prefix)) return trimmed;
         }
+        return "";
+    }
+
+    /** Longer side of the photo shown on screen. The detectors use the same upright loader. */
+    private static final int DISPLAY_MIN_LONG_SIDE = 1280;
+
+    /**
+     * Shows the upright (EXIF-corrected) photo with its detection boxes. Decoding runs off the
+     * main thread. Boxes are normalized to the upright photo, so they line up with this bitmap.
+     */
+    private void loadImageFromUri(String imageUriStr, List<ScanBox> boxes) {
+        detectionImage.setBoxes(boxes);
+        new Thread(() -> {
+            Bitmap bitmap = null;
+            try {
+                bitmap = UprightImageLoader.decode(this, imageUriStr, DISPLAY_MIN_LONG_SIDE);
+            } catch (Exception e) {
+                Log.e(TAG, "Error loading image", e);
+            }
+            final Bitmap shown = bitmap;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                if (shown != null) {
+                    detectionImage.setImageBitmap(shown);
+                } else {
+                    detectionImage.setBoxes(null);
+                    detectionImage.setImageResource(R.mipmap.ic_logo);
+                }
+            });
+        }, "results-image").start();
     }
 
 }

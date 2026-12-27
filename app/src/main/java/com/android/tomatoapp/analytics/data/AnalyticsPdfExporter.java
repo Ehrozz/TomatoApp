@@ -235,7 +235,8 @@ public class AnalyticsPdfExporter {
             "How to read this report. Status: Healthy = no problem found (contagious and severity "
                     + "are left blank). Disease = infectious disease (contagious). Disorder = "
                     + "non-contagious physiological problem (Fruit Cracking, Blossom End Rot, Sun Scald). "
-                    + "Rotten = fruit decay. Unconfirmed / Uncertain = the model could not confirm "
+                    + "Pest = an insect was detected. Beneficial = a lady beetle confirmed as "
+                    + "beneficial. Rotten = fruit decay. Unconfirmed / Uncertain = the model could not confirm "
                     + "the condition. Confidence (%): Condition = the condition model's score for that "
                     + "finding; Overall = the score saved with the scan. Ripeness is reported separately. "
                     + "Infected counts Disease only.";

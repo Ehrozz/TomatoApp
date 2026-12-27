@@ -46,7 +46,7 @@ import com.android.tomatoapp.core.sync.SyncActionEntity;
         DailyExpenseEntity.class,
         DetectionActionEntity.class,
         HarvestLogEntity.class
-}, version = 15, exportSchema = false)
+}, version = 16, exportSchema = false)
 public abstract class AppDatabase extends RoomDatabase {
 
     private static volatile AppDatabase INSTANCE;
@@ -207,6 +207,18 @@ public abstract class AppDatabase extends RoomDatabase {
         }
     };
 
+    /**
+     * Detection boxes and the "other detections" list are saved with each scan, so a reopened
+     * scan shows them again. Old rows get NULL, which the results screen treats as "no boxes".
+     */
+    public static final Migration MIGRATION_15_16 = new Migration(15, 16) {
+        @Override
+        public void migrate(SupportSQLiteDatabase database) {
+            database.execSQL("ALTER TABLE detection_history ADD COLUMN boxes TEXT");
+            database.execSQL("ALTER TABLE detection_history ADD COLUMN topPredictions TEXT");
+        }
+    };
+
     public abstract WorkProgramDao workProgramDao();
     public abstract PlantMonitoringDao plantMonitoringDao();
     public abstract WeatherDataDao weatherDataDao();
@@ -231,7 +243,7 @@ public abstract class AppDatabase extends RoomDatabase {
                             )
                             .addMigrations(MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10,
                                     MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14,
-                                    MIGRATION_14_15)
+                                    MIGRATION_14_15, MIGRATION_15_16)
                             // LocalDataManager exposes synchronous reads used from UI threads
                             // (DailyTask, expenses, detection follow-ups).
                             .allowMainThreadQueries()

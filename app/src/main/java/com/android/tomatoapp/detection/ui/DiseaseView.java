@@ -59,6 +59,9 @@ public class DiseaseView extends BaseBottomNavActivity {
         // Tomato Leaf Curl Virus - Whitefly
         pestImageMap.put("Tomato Leaf Curl Virus", R.drawable.pest_whitefly);
         pestImageMap.put("Yellow Leaf Curl", R.drawable.pest_whitefly);
+        // The leaf model's name for TYLCV (also the DiseaseData key). Whitefly carries the virus.
+        pestImageMap.put("Tomato Yellow Leaf Curl Virus", R.drawable.pest_whitefly);
+        pestImageMap.put("Tomato Yellow Leaf Curl Virus (TYLCV)", R.drawable.pest_whitefly);
 
         // Early Blight - Spider Mite (common pest)
         pestImageMap.put("Early Blight", R.drawable.pest_spider_mite);
@@ -80,6 +83,8 @@ public class DiseaseView extends BaseBottomNavActivity {
         // Tomato Leaf Curl Virus - Whiteflies
         pestCommonNameMap.put("Tomato Leaf Curl Virus", "Whiteflies");
         pestCommonNameMap.put("Yellow Leaf Curl", "Whiteflies");
+        pestCommonNameMap.put("Tomato Yellow Leaf Curl Virus", "Whiteflies");
+        pestCommonNameMap.put("Tomato Yellow Leaf Curl Virus (TYLCV)", "Whiteflies");
     }
 
     @Override

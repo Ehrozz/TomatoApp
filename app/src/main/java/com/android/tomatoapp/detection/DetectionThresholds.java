@@ -1,21 +1,27 @@
 package com.android.tomatoapp.detection;
 
 /**
- * Shared cutoffs for the leaf models and both fruit models.
- * Leaf acceptance (gate disease stage and disease stage, each separately):
- * top &gt;= {@link #CONFIDENCE_THRESHOLD} is accepted;
- * top &lt; {@link #CONFIDENCE_THRESHOLD} with lead &gt;= {@link #WORDING_MARGIN} is
- * accepted with a low-confidence warning;
- * top &lt; {@link #CONFIDENCE_THRESHOLD} with lead &lt; {@link #WORDING_MARGIN} is
- * "Result Unclear". Gate healthy requires top &gt;= {@link #CONFIDENCE_THRESHOLD} only.
+ * Score cutoffs for the four YOLO26n detectors. A detection below its cutoff is ignored.
+ * The numbers are detection scores from the model, not calibrated probabilities.
  */
 public final class DetectionThresholds {
 
-    public static final float CONFIDENCE_THRESHOLD = 0.80f;
-    /** Lead cut used with {@link #CONFIDENCE_THRESHOLD} for the leaf unclear / warning rule. */
-    public static final float WORDING_MARGIN = 0.15f;
-    /** Both models, or their average not-tomato score, at or above this value means the photo is not a tomato. */
-    public static final float NOT_TOMATO_AVERAGE = 0.50f;
+    public static final float RIPENESS = 0.50f;
+    public static final float CONDITION = 0.50f;
+    public static final float LEAF = 0.40f;
+    public static final float PEST = 0.50f;
+
+    /**
+     * Daily Task creation asks "are you sure" only when the headline detection score is
+     * below this many percent.
+     */
+    public static final float TASK_SURE_BELOW_PERCENT = 70f;
+
+    /** Scores at or above this many percent are shown as "High" on the results screen. */
+    public static final float HIGH_SCORE_PERCENT = TASK_SURE_BELOW_PERCENT;
+
+    /** Scores at or above this many percent (and below high) are shown as "Medium". */
+    public static final float MEDIUM_SCORE_PERCENT = 50f;
 
     private DetectionThresholds() { }
 }

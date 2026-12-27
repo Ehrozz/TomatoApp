@@ -118,6 +118,14 @@ public class AppNotificationManager {
         String message = healthy
                 ? "Scan found " + diseaseName + " on " + crop + ". Tap to view details."
                 : "Found " + diseaseName + " on " + crop + ". Tap to view details.";
+        // The scan writes its own wording (pest, disorder, unconfirmed...). "Disease Detected" is
+        // only the fallback, so a pest or an unconfirmed fruit is not called a disease.
+        String customTitle = detectionResults != null ? detectionResults.get("notificationTitle") : null;
+        String customMessage = detectionResults != null ? detectionResults.get("notificationMessage") : null;
+        if (customTitle != null && !customTitle.trim().isEmpty()) title = customTitle.trim();
+        if (customMessage != null && !customMessage.trim().isEmpty()) {
+            message = customMessage.trim() + " Tap to view details.";
+        }
         String extraData = com.android.tomatoapp.notifications.NotificationNavigation
                 .detectionExtraData(imageUri, programId, diseaseName, cultivar, phase, detectionResults)
                 .toString();

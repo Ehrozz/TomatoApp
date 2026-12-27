@@ -28,6 +28,10 @@ public class DetectionHistoryEntity {
     public String cultivar;
     public int phase;
     public long lastSynced;
+    /** Detection boxes, see {@code ScanBox.encode}. Null or empty for scans saved before boxes. */
+    public String boxes;
+    /** The "other detections" lines shown on the results screen. Null for older scans. */
+    public String topPredictions;
 
     public DetectionHistoryEntity() {
         // Default constructor required for Room

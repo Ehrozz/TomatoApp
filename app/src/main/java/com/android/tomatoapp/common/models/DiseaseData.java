@@ -564,6 +564,25 @@ public class DiseaseData {
                         "• Caterpillars on foliage or hidden inside fruit",
                 "Caterpillar → moth larva that chews leaves or bores into tomato fruit; look for frass and entry holes."
         ));
+
+        // TODO verify with adviser: Septoria text below was supplied with the YOLO26n integration.
+        diseaseMap.put("Septoria Leaf Spot (Septoria lycopersici)", new DiseaseInfo(
+                "A fungal leaf disease that usually starts on lower leaves.",
+                "Septoria lycopersici, spread by water splash, tools and crop debris; "
+                        + "favored by warm, wet conditions.",
+                "• Rotate crops\n" +
+                        "• Mulch the soil\n" +
+                        "• Space plants for airflow\n" +
+                        "• Avoid overhead watering\n" +
+                        "• Remove crop debris",
+                "Spots do not heal. Remove affected leaves when dry and keep foliage dry. "
+                        + "Use a fungicide only if registered and labeled for this disease on tomato, "
+                        + "following the label. Consult the local agriculture office.",
+                "Fungus",
+                "Many small round spots with dark edges and gray or tan centers, sometimes with "
+                        + "tiny black dots; yellowing and leaf drop.",
+                "No insect causes this disease."
+        ));
     }
 
     public static String findFullName(String name) {

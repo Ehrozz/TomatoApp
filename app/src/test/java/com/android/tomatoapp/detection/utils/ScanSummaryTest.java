@@ -139,6 +139,39 @@ public class ScanSummaryTest {
     }
 
     @Test
+    public void fruitWormIsAPestNotUnknown() {
+        ScanSummary summary = ScanSummary.of(
+                "Fruit Worm (Fruit Borer)",
+                "Fruit Worm · Ripe\nCondition: Fruit Worm (70%)\nRipeness: Ripe (90%)",
+                "70%");
+        assertEquals(ScanResultReader.Kind.PEST, summary.kind);
+        assertEquals("Fruit", summary.scanType);
+        assertEquals("Ripe", summary.ripeness);
+    }
+
+    @Test
+    public void septoriaIsAnInfectiousDisease() {
+        ScanSummary summary = ScanSummary.of(
+                "Septoria Leaf Spot (Septoria lycopersici)", "", "81%");
+        assertEquals(ScanResultReader.Kind.DISEASE, summary.kind);
+        assertEquals("Yes", summary.contagious);
+        assertEquals("Leaf", summary.scanType);
+    }
+
+    @Test
+    public void ripenessNotDeterminedIsNotAStage() {
+        ScanSummary summary = ScanSummary.of(
+                "Fruit Cracking",
+                "Condition: Fruit Cracking (70%)\n"
+                        + "Ripeness: Not determined (no tomato box found around this condition)",
+                "70%");
+        assertEquals("", summary.ripeness);
+        assertEquals("", summary.ripenessConfidence);
+        assertEquals("70%", summary.confidence);
+        assertEquals("Fruit", summary.scanType);
+    }
+
+    @Test
     public void nullInputsStayBlank() {
         ScanSummary summary = ScanSummary.of(null, null, null);
         assertEquals("", summary.normalizedTitle);

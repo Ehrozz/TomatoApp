@@ -163,6 +163,7 @@ public final class NotificationNavigation {
                 putIfMissing(intent, "pestDescription", entry.optString("pestDescription", null));
                 putIfMissing(intent, "topPredictions", entry.optString("topPredictions", null));
                 putIfMissing(intent, "confidenceWarning", entry.optString("confidenceWarning", null));
+                putIfMissing(intent, "boxes", entry.optString("boxes", null));
                 if (TextUtils.isEmpty(intent.getStringExtra("detectionCultivar"))) {
                     putIfMissing(intent, "detectionCultivar", entry.optString("cultivar", null));
                 }
